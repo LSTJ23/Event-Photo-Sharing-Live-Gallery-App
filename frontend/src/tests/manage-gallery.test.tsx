@@ -73,6 +73,7 @@ async function askToRemove(user: ReturnType<typeof userEvent.setup>, n: number) 
 }
 
 beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_USE_MOCK_API", "true");
   failNextRemoval = false;
   vi.mocked(removePhotos).mockClear();
 });

@@ -1,17 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   initialEvents,
   initialReports,
   type OrganizerEvent,
   type PhotoReport
 } from "@/lib/organizerData";
+import { listOrganizerEvents } from "@/lib/organizerApi";
+import styles from "@/components/organizer.module.css";
 
 interface OrganizerStore {
   events: OrganizerEvent[];
   reports: PhotoReport[];
   toast: string;
+  loading: boolean;
+  loadError: string;
   notify: (message: string) => void;
   getEvent: (id: string) => OrganizerEvent | undefined;
   getReport: (id: string) => PhotoReport | undefined;
@@ -36,11 +40,22 @@ export function useOrganizerStore(): OrganizerStore {
   return value;
 }
 
-/** Keeps the dashboard's sample events and reports in memory while you click around. */
+/** Shows a loading or error message until the organizer's events have loaded. */
+export function OrganizerDataGate({ children }: { children: React.ReactNode }) {
+  const { loading, loadError } = useOrganizerStore();
+  if (loading) return <p className={styles.empty}>Loading your events…</p>;
+  if (loadError) return <p className={styles.empty} role="alert">{loadError}</p>;
+  return <>{children}</>;
+}
+
+/** Loads the signed-in organizer's events; sample events and reports are used only when NEXT_PUBLIC_USE_MOCK_API is "true". */
 export function OrganizerStoreProvider({ children }: { children: React.ReactNode }) {
-  const [events, setEvents] = useState(initialEvents);
-  const [reports, setReports] = useState(initialReports);
+  const mockMode = process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
+  const [events, setEvents] = useState<OrganizerEvent[]>(mockMode ? initialEvents : []);
+  const [reports, setReports] = useState<PhotoReport[]>(mockMode ? initialReports : []);
   const [toast, setToast] = useState("");
+  const [loading, setLoading] = useState(!mockMode);
+  const [loadError, setLoadError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const notify = useCallback((message: string) => {
@@ -48,6 +63,18 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToast(""), 2200);
   }, []);
+
+  useEffect(() => {
+    if (mockMode) return;
+    let active = true;
+    listOrganizerEvents()
+      .then((loaded) => { if (active) setEvents(loaded); })
+      .catch((error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : "Could not load your events.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [mockMode]);
 
   const markRead = useCallback(
     (reportId: number) =>
@@ -60,6 +87,8 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
       events,
       reports,
       toast,
+      loading,
+      loadError,
       notify,
       getEvent: (id) => events.find((e) => e.id === id),
       getReport: (id) => reports.find((r) => r.id === Number(id)),
@@ -78,20 +107,23 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
       },
       // TODO (backend): archive, restore and delete need API calls.
       archiveEvent: (eventId) => {
+        if (!mockMode) return notify("Archiving events is not available yet.");
         setEvents((all) => all.map((e) => (e.id === eventId ? { ...e, archived: true } : e)));
         notify("Event archived");
       },
       restoreEvent: (eventId) => {
+        if (!mockMode) return notify("Restoring events is not available yet.");
         setEvents((all) => all.map((e) => (e.id === eventId ? { ...e, archived: false } : e)));
         notify("Event restored to Past events");
       },
       deleteEvent: (eventId) => {
+        if (!mockMode) return notify("Deleting events is not available yet.");
         setEvents((all) => all.filter((e) => e.id !== eventId));
         setReports((all) => all.filter((r) => r.eventId !== eventId));
         notify("Event deleted");
       }
     }),
-    [events, reports, toast, notify, markRead]
+    [events, reports, toast, loading, loadError, mockMode, notify, markRead]
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

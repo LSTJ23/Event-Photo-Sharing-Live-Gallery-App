@@ -39,6 +39,35 @@ beforeEach(() => {
   });
 });
 
+describe("organizer events", () => {
+  const organizer = { ...admin, id: organizerId, role: "organizer" as const };
+
+  it("returns only the signed-in organizer's events", async () => {
+    vi.mocked(auth.currentUser).mockResolvedValue(organizer);
+    const response = await request(app).get("/api/organizer/events").set("Authorization", "Bearer token");
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject([{ id: eventId, share_slug: "public-link", participant_count: 2, photo_count: 3 }]);
+    const events = fetchMock.mock.calls.map(([url]) => new URL(String(url))).find((url) => url.pathname.endsWith("/events"));
+    expect(events?.searchParams.get("organizer_id")).toBe(`eq.${organizerId}`);
+  });
+
+  it("returns an empty list without querying statistics", async () => {
+    vi.mocked(auth.currentUser).mockResolvedValue(organizer);
+    fetchMock.mockResolvedValue(Response.json([]));
+    const response = await request(app).get("/api/organizer/events").set("Authorization", "Bearer token");
+    expect(response.body).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects missing sessions and non-organizers, and keeps admin routes admin-only", async () => {
+    expect((await request(app).get("/api/organizer/events")).status).toBe(401);
+    expect((await request(app).get("/api/organizer/events").set("Authorization", "Bearer token")).status).toBe(403);
+    vi.mocked(auth.currentUser).mockResolvedValue(organizer);
+    expect((await request(app).get("/api/admin/events").set("Authorization", "Bearer token")).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("admin event creation", () => {
   it("requires a verified admin session", async () => {
     expect((await request(app).post("/api/admin/events").send(input)).status).toBe(401);

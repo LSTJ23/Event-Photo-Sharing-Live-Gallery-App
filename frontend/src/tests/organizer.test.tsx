@@ -65,6 +65,7 @@ const statValue = (label: string) =>
 const probe = () => screen.getByTestId("probe").textContent ?? "";
 
 beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_USE_MOCK_API", "true");
   router.push.mockClear();
   routeParams = {};
 });
