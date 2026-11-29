@@ -55,6 +55,7 @@ export function createApp(
     app.post("/api/admin/events", events.createEvent);
     app.get("/api/admin/events", events.listEvents);
     app.get("/api/admin/organizers", events.organizers);
+    app.get("/api/organizer/events", events.organizerEvents);
   }
 
   app.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {

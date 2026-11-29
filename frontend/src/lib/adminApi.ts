@@ -1,7 +1,7 @@
 import { getSupabase } from "./supabase";
 import type { AdminEvent, EventForm, Organizer } from "./adminData";
 
-interface EventRow {
+export interface EventRow {
   id: string;
   organizer_id: string;
   name: string;
@@ -17,13 +17,13 @@ interface EventRow {
   photo_count: number;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const { data, error } = await getSupabase().auth.getSession();
   if (error) throw error;
   if (!data.session) throw new Error("Please sign in again.");
   let response: Response;
   try {
-    response = await fetch(`/api/admin${path}`, {
+    response = await fetch(path, {
       ...init,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
       cache: "no-store"
@@ -73,15 +73,15 @@ function toEvent(row: EventRow): AdminEvent {
 }
 
 export async function listOrganizers(): Promise<Organizer[]> {
-  return request<Organizer[]>("/organizers");
+  return request<Organizer[]>("/api/admin/organizers");
 }
 
 export async function listEvents(): Promise<AdminEvent[]> {
-  return (await request<EventRow[]>("/events")).map(toEvent);
+  return (await request<EventRow[]>("/api/admin/events")).map(toEvent);
 }
 
 export async function createEvent(form: EventForm): Promise<AdminEvent> {
-  const row = await request<EventRow>("/events", {
+  const row = await request<EventRow>("/api/admin/events", {
     method: "POST",
     body: JSON.stringify({
       name: form.name, venue: form.venue, organizerId: form.organizerId, hashtag: form.hashtag,
