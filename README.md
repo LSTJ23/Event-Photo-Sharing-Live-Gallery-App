@@ -126,7 +126,10 @@ local dates and times to UTC; the database generates the event UUID and public
 share slug. Failed requests are shown in the form and are not saved in memory.
 Event organizer invitations are not sent; provision organizers separately.
 Event editing, archiving, restoration, and deletion are not yet implemented.
-Organizer management, reports, and photo/gallery screens still use mock data.
+The organizer dashboard (`GET /api/organizer/events`) lists only the events
+assigned to the signed-in organizer, with the share slug as the event id in its
+URLs. Organizer reports, organizer management, and photo/gallery screens still
+use mock data (the organizer dashboard shows no reports until they are built).
 Do not use production accounts or events for testing.
 Set `NEXT_PUBLIC_USE_MOCK_API` to `false` or leave it unset to use admin event
 creation. When explicitly set to `true`, the admin dashboard displays sample
