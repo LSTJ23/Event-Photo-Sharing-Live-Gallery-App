@@ -39,6 +39,87 @@ beforeEach(() => {
   });
 });
 
+describe("admin event management", () => {
+  const token = { Authorization: "Bearer token" };
+  const calls = () => fetchMock.mock.calls.map(([url, init]) => ({ url: new URL(String(url)), init }));
+
+  beforeEach(() => {
+    fetchMock.mockImplementation(async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/staff_users")) return Response.json({ id: organizerId });
+      if (path.endsWith("/event_stats")) return Response.json({ participant_count: 2, photo_count: 3 });
+      if (path.endsWith("/events") && init?.method === "PATCH") return Response.json({ ...saved, name: "Renamed" });
+      if (path.endsWith("/events") && init?.method === "DELETE") return Response.json([{ id: eventId }]);
+      throw new Error(`Unexpected request: ${init?.method} ${path}`);
+    });
+  });
+
+  it("updates an event with the same validation, keeping the id and share link", async () => {
+    const response = await request(app).put(`/api/admin/events/${eventId}`).set(token).send({ ...input, name: "Renamed" });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: eventId, name: "Renamed", share_slug: "public-link", photo_count: 3 });
+    const patch = calls().find((c) => c.init?.method === "PATCH");
+    expect(patch?.url.searchParams.get("id")).toBe(`eq.${eventId}`);
+    const body = JSON.parse(String(patch?.init?.body));
+    expect(body).toMatchObject({ name: "Renamed", photo_capacity: 100 });
+    expect(body).not.toHaveProperty("share_slug");
+    expect(body).not.toHaveProperty("id");
+  });
+
+  it("rejects bad update input, bad ids and non-admins before touching the database", async () => {
+    expect((await request(app).put(`/api/admin/events/${eventId}`).set(token).send({ ...input, capacity: 0 })).status).toBe(400);
+    expect((await request(app).put("/api/admin/events/not-a-uuid").set(token).send(input)).status).toBe(404);
+    expect((await request(app).put(`/api/admin/events/${eventId}`).send(input)).status).toBe(401);
+    vi.mocked(auth.currentUser).mockResolvedValue({ ...admin, role: "organizer" });
+    expect((await request(app).put(`/api/admin/events/${eventId}`).set(token).send(input)).status).toBe(403);
+    expect((await request(app).delete(`/api/admin/events/${eventId}`).set(token)).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when updating an event that does not exist", async () => {
+    fetchMock.mockImplementation(async (url) => new URL(String(url)).pathname.endsWith("/staff_users")
+      ? Response.json({ id: organizerId }) : Response.json(null));
+    expect((await request(app).put(`/api/admin/events/${eventId}`).set(token).send(input)).status).toBe(404);
+  });
+
+  it("returns a readable 409 when capacity is lowered below the shared photo count", async () => {
+    fetchMock.mockImplementation(async (url) => new URL(String(url)).pathname.endsWith("/staff_users")
+      ? Response.json({ id: organizerId })
+      : Response.json({ message: "Photo capacity cannot be lower than the current photo count" }, { status: 400 }));
+    const response = await request(app).put(`/api/admin/events/${eventId}`).set(token).send({ ...input, capacity: 1 });
+    expect(response.status).toBe(409);
+    expect(response.body.error).toMatch(/cannot be lower/);
+  });
+
+  it("archives and restores an event", async () => {
+    const response = await request(app).patch(`/api/admin/events/${eventId}/archive`).set(token).send({ archived: true });
+    expect(response.status).toBe(200);
+    expect(JSON.parse(String(calls().find((c) => c.init?.method === "PATCH")?.init?.body)).archived_at).toEqual(expect.any(String));
+    fetchMock.mockClear();
+    await request(app).patch(`/api/admin/events/${eventId}/archive`).set(token).send({ archived: false });
+    expect(JSON.parse(String(calls().find((c) => c.init?.method === "PATCH")?.init?.body))).toEqual({ archived_at: null });
+    expect((await request(app).patch(`/api/admin/events/${eventId}/archive`).set(token).send({ archived: "yes" })).status).toBe(400);
+  });
+
+  it("deletes an event by id and 404s when nothing was deleted", async () => {
+    const response = await request(app).delete(`/api/admin/events/${eventId}`).set(token);
+    expect(response.status).toBe(204);
+    expect(calls().find((c) => c.init?.method === "DELETE")?.url.searchParams.get("id")).toBe(`eq.${eventId}`);
+    fetchMock.mockResolvedValue(Response.json([]));
+    expect((await request(app).delete(`/api/admin/events/${eventId}`).set(token)).status).toBe(404);
+    expect((await request(app).delete("/api/admin/events/not-a-uuid").set(token)).status).toBe(404);
+  });
+
+  it("returns a generic error when the database fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValue(Response.json({ message: "connection refused to db.internal" }, { status: 500 }));
+    const response = await request(app).delete(`/api/admin/events/${eventId}`).set(token);
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain("db.internal");
+    log.mockRestore();
+  });
+});
+
 describe("organizer events", () => {
   const organizer = { ...admin, id: organizerId, role: "organizer" as const };
 
@@ -57,6 +138,53 @@ describe("organizer events", () => {
     const response = await request(app).get("/api/organizer/events").set("Authorization", "Bearer token");
     expect(response.body).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets an organizer archive and restore only their own ended events", async () => {
+    vi.mocked(auth.currentUser).mockResolvedValue(organizer);
+    fetchMock.mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/event_stats")) return Response.json({ participant_count: 0, photo_count: 0 });
+      return Response.json({ ...saved, archived_at: "2027-02-01T00:00:00.000Z" });
+    });
+    const response = await request(app).patch("/api/organizer/events/public-link/archive")
+      .set("Authorization", "Bearer token").send({ archived: true });
+    expect(response.status).toBe(200);
+    const patch = fetchMock.mock.calls.map(([url, init]) => ({ url: new URL(String(url)), init })).find((c) => c.init?.method === "PATCH");
+    expect(patch?.url.searchParams.get("share_slug")).toBe("eq.public-link");
+    expect(patch?.url.searchParams.get("organizer_id")).toBe(`eq.${organizerId}`);
+    expect(patch?.url.searchParams.get("end_at")).toMatch(/^lt\./);
+    fetchMock.mockClear();
+    await request(app).patch("/api/organizer/events/public-link/archive").set("Authorization", "Bearer token").send({ archived: false });
+    const restore = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(restore.searchParams.has("end_at")).toBe(false);
+  });
+
+  it("lets an organizer delete only their own ended events", async () => {
+    vi.mocked(auth.currentUser).mockResolvedValue(organizer);
+    fetchMock.mockResolvedValue(Response.json([{ id: eventId }]));
+    const del = () => request(app).delete("/api/organizer/events/public-link").set("Authorization", "Bearer token");
+    expect((await del()).status).toBe(204);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get("share_slug")).toBe("eq.public-link");
+    expect(url.searchParams.get("organizer_id")).toBe(`eq.${organizerId}`);
+    expect(url.searchParams.get("end_at")).toMatch(/^lt\./);
+    fetchMock.mockResolvedValue(Response.json([]));
+    expect((await del()).status).toBe(404);
+    vi.mocked(auth.currentUser).mockResolvedValue(admin);
+    expect((await del()).status).toBe(403);
+  });
+
+  it("returns 404 for someone else's or unfinished event, and blocks admins and bad input", async () => {
+    vi.mocked(auth.currentUser).mockResolvedValue(organizer);
+    fetchMock.mockResolvedValue(Response.json(null));
+    const patch = () => request(app).patch("/api/organizer/events/public-link/archive").set("Authorization", "Bearer token");
+    expect((await patch().send({ archived: true })).status).toBe(404);
+    expect((await patch().send({ archived: "yes" })).status).toBe(400);
+    vi.mocked(auth.currentUser).mockResolvedValue(admin);
+    fetchMock.mockClear();
+    expect((await patch().send({ archived: true })).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("rejects missing sessions and non-organizers, and keeps admin routes admin-only", async () => {

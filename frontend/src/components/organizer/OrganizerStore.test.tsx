@@ -1,15 +1,22 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { listOrganizerEvents } = vi.hoisted(() => ({ listOrganizerEvents: vi.fn() }));
-vi.mock("@/lib/organizerApi", () => ({ listOrganizerEvents }));
+const { listOrganizerEvents, setOrganizerEventArchived } = vi.hoisted(() => ({
+  listOrganizerEvents: vi.fn(), setOrganizerEventArchived: vi.fn()
+}));
+vi.mock("@/lib/organizerApi", () => ({ listOrganizerEvents, setOrganizerEventArchived }));
 
 import { OrganizerDataGate, OrganizerStoreProvider, useOrganizerStore } from "./OrganizerStore";
 
 function Names() {
-  const { events, reports } = useOrganizerStore();
-  return <p>{events.map((e) => e.name).join(",") || "none"} / {reports.length} reports</p>;
+  const { events, reports, archiveEvent } = useOrganizerStore();
+  return (
+    <>
+      <p>{events.map((e) => `${e.name}${e.archived ? " (archived)" : ""}`).join(",") || "none"} / {reports.length} reports</p>
+      <button onClick={() => archiveEvent("slug")}>Archive</button>
+    </>
+  );
 }
 
 const wrap = () => render(
@@ -29,6 +36,26 @@ describe("organizer store", () => {
     expect(screen.getByText("Loading your events…")).toBeTruthy();
     expect(await screen.findByText("My Gala / 0 reports")).toBeTruthy();
     expect(screen.queryByText(/DLSU/)).toBeNull();
+  });
+
+  it("archives through the API and only then marks the event archived", async () => {
+    listOrganizerEvents.mockResolvedValue([{ id: "slug", name: "My Gala" }]);
+    setOrganizerEventArchived.mockResolvedValue({ id: "slug", name: "My Gala", archived: true });
+    wrap();
+    await screen.findByText("My Gala / 0 reports");
+    fireEvent.click(screen.getByText("Archive"));
+    expect(await screen.findByText("My Gala (archived) / 0 reports")).toBeTruthy();
+    expect(setOrganizerEventArchived).toHaveBeenCalledWith("slug", true);
+  });
+
+  it("keeps the event unarchived when the server refuses", async () => {
+    listOrganizerEvents.mockResolvedValue([{ id: "slug", name: "My Gala" }]);
+    setOrganizerEventArchived.mockRejectedValue(new Error("Event not found, or it has not ended yet."));
+    wrap();
+    await screen.findByText("My Gala / 0 reports");
+    fireEvent.click(screen.getByText("Archive"));
+    await waitFor(() => expect(setOrganizerEventArchived).toHaveBeenCalled());
+    expect(screen.getByText("My Gala / 0 reports")).toBeTruthy();
   });
 
   it("shows an empty list when the organizer has no events", async () => {

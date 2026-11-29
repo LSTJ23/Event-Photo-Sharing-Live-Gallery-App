@@ -31,6 +31,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new Error("Cannot reach the server. Check your connection and try again.");
   }
+  if (response.status === 204) return undefined as T;
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     const message = result && typeof result.error === "string" ? result.error : "";
@@ -80,14 +81,28 @@ export async function listEvents(): Promise<AdminEvent[]> {
   return (await request<EventRow[]>("/api/admin/events")).map(toEvent);
 }
 
-export async function createEvent(form: EventForm): Promise<AdminEvent> {
-  const row = await request<EventRow>("/api/admin/events", {
-    method: "POST",
-    body: JSON.stringify({
-      name: form.name, venue: form.venue, organizerId: form.organizerId, hashtag: form.hashtag,
-      capacity: Number(form.capacity), startAt: localInstant(form.date, form.time),
-      endAt: localInstant(form.endDate, form.endTime)
-    })
+function eventBody(form: EventForm): string {
+  return JSON.stringify({
+    name: form.name, venue: form.venue, organizerId: form.organizerId, hashtag: form.hashtag,
+    capacity: Number(form.capacity), startAt: localInstant(form.date, form.time),
+    endAt: localInstant(form.endDate, form.endTime)
   });
-  return toEvent(row);
+}
+
+export async function createEvent(form: EventForm): Promise<AdminEvent> {
+  return toEvent(await request<EventRow>("/api/admin/events", { method: "POST", body: eventBody(form) }));
+}
+
+export async function updateEvent(id: string, form: EventForm): Promise<AdminEvent> {
+  return toEvent(await request<EventRow>(`/api/admin/events/${encodeURIComponent(id)}`, { method: "PUT", body: eventBody(form) }));
+}
+
+export async function setEventArchived(id: string, archived: boolean): Promise<AdminEvent> {
+  return toEvent(await request<EventRow>(`/api/admin/events/${encodeURIComponent(id)}/archive`, {
+    method: "PATCH", body: JSON.stringify({ archived })
+  }));
+}
+
+export async function deleteEvent(id: string): Promise<void> {
+  await request<void>(`/api/admin/events/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
