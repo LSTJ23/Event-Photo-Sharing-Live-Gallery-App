@@ -97,7 +97,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         if (mockMode) throw new Error("Event creation requires the real API. Disable mock mode.");
         const event = await adminApi.createEvent(form);
         setEvents((all) => [...all, event]);
-        notify("Event created. Email invitations are not yet available.");
+        notify("Event created.");
       },
       updateEvent: async (id, form) => {
         if (mockMode) {
