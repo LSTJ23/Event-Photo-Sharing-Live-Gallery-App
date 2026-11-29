@@ -53,9 +53,14 @@ export function createApp(
   if (services.supabase && services.auth) {
     const events = createEventHandlers(services.supabase, services.auth);
     app.post("/api/admin/events", events.createEvent);
+    app.put("/api/admin/events/:id", events.updateEvent);
+    app.patch("/api/admin/events/:id/archive", events.setArchived);
+    app.delete("/api/admin/events/:id", events.deleteEvent);
     app.get("/api/admin/events", events.listEvents);
     app.get("/api/admin/organizers", events.organizers);
     app.get("/api/organizer/events", events.organizerEvents);
+    app.patch("/api/organizer/events/:slug/archive", events.organizerSetArchived);
+    app.delete("/api/organizer/events/:slug", events.organizerDeleteEvent);
   }
 
   app.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {

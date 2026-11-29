@@ -10,7 +10,7 @@ import styles from "@/components/organizer.module.css";
 export default function EventsPage() {
   const { events: allEvents, pendingCount } = useOrganizerStore();
   // Ended events live on the Past events page.
-  const events = allEvents.filter((e) => e.status !== "ENDED");
+  const events = allEvents.filter((e) => e.status !== "ENDED" && !e.archived);
 
   return (
     <>

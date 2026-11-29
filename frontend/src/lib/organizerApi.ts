@@ -23,3 +23,13 @@ function toOrganizerEvent(row: EventRow): OrganizerEvent {
 export async function listOrganizerEvents(): Promise<OrganizerEvent[]> {
   return (await request<EventRow[]>("/api/organizer/events")).map(toOrganizerEvent);
 }
+
+export async function deleteOrganizerEvent(slug: string): Promise<void> {
+  await request<void>(`/api/organizer/events/${encodeURIComponent(slug)}`, { method: "DELETE" });
+}
+
+export async function setOrganizerEventArchived(slug: string, archived: boolean): Promise<OrganizerEvent> {
+  return toOrganizerEvent(await request<EventRow>(`/api/organizer/events/${encodeURIComponent(slug)}/archive`, {
+    method: "PATCH", body: JSON.stringify({ archived })
+  }));
+}

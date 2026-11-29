@@ -82,6 +82,15 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
 
   const value = useMemo<AdminStore>(() => {
     const getOrganizer = (id: string) => organizers.find((o) => o.id === id);
+    const archive = async (id: string, archived: boolean) => {
+      try {
+        const event = await adminApi.setEventArchived(id, archived);
+        setEvents((all) => all.map((e) => (e.id === id ? event : e)));
+        notify(archived ? "Event archived." : "Event restored.");
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "Could not update the event.");
+      }
+    };
     return {
       events,
       organizers,
@@ -108,7 +117,9 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           notify("Demo changes saved in memory only.");
           return;
         }
-        throw new Error("Editing saved events is not available yet.");
+        const event = await adminApi.updateEvent(id, form);
+        setEvents((all) => all.map((e) => (e.id === id ? event : e)));
+        notify("Changes saved.");
       },
 
       createOrganizer: (form) => {
@@ -138,7 +149,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           notify("Demo event archived in memory only.");
           return;
         }
-        notify("Archiving saved events is not available yet.");
+        archive(id, true);
       },
       restoreEvent: (id) => {
         if (mockMode) {
@@ -146,7 +157,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           notify("Demo event restored in memory only.");
           return;
         }
-        notify("Restoring saved events is not available yet.");
+        archive(id, false);
       },
       deleteEvent: async (id) => {
         if (mockMode) {
@@ -155,7 +166,14 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           notify("Demo event deleted in memory only.");
           return;
         }
-        notify("Deleting saved events is not available yet.");
+        try {
+          await adminApi.deleteEvent(id);
+          setEvents((all) => all.filter((event) => event.id !== id));
+          setReports((all) => all.filter((report) => report.eventId !== id));
+          notify("Event deleted.");
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "Could not delete the event.");
+        }
       },
       keepReport: (reportId) => {
         setReports((all) => all.map((r) => (r.id === reportId ? { ...r, state: "kept", decidedByAdmin: true, decidedAt: "Just now" } : r)));

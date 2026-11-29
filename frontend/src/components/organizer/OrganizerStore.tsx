@@ -7,7 +7,7 @@ import {
   type OrganizerEvent,
   type PhotoReport
 } from "@/lib/organizerData";
-import { listOrganizerEvents } from "@/lib/organizerApi";
+import { deleteOrganizerEvent, listOrganizerEvents, setOrganizerEventArchived } from "@/lib/organizerApi";
 import styles from "@/components/organizer.module.css";
 
 interface OrganizerStore {
@@ -82,8 +82,17 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
     []
   );
 
-  const value = useMemo<OrganizerStore>(
-    () => ({
+  const value = useMemo<OrganizerStore>(() => {
+    const archive = async (eventId: string, archived: boolean) => {
+      try {
+        const updated = await setOrganizerEventArchived(eventId, archived);
+        setEvents((all) => all.map((e) => (e.id === eventId ? updated : e)));
+        notify(archived ? "Event archived" : "Event restored to Past events");
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "Could not update the event.");
+      }
+    };
+    return {
       events,
       reports,
       toast,
@@ -107,24 +116,31 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
       },
       // TODO (backend): archive, restore and delete need API calls.
       archiveEvent: (eventId) => {
-        if (!mockMode) return notify("Archiving events is not available yet.");
+        if (!mockMode) return archive(eventId, true);
         setEvents((all) => all.map((e) => (e.id === eventId ? { ...e, archived: true } : e)));
         notify("Event archived");
       },
       restoreEvent: (eventId) => {
-        if (!mockMode) return notify("Restoring events is not available yet.");
+        if (!mockMode) return archive(eventId, false);
         setEvents((all) => all.map((e) => (e.id === eventId ? { ...e, archived: false } : e)));
         notify("Event restored to Past events");
       },
       deleteEvent: (eventId) => {
-        if (!mockMode) return notify("Deleting events is not available yet.");
+        if (!mockMode) {
+          return deleteOrganizerEvent(eventId).then(
+            () => {
+              setEvents((all) => all.filter((e) => e.id !== eventId));
+              notify("Event deleted");
+            },
+            (error) => notify(error instanceof Error ? error.message : "Could not delete the event.")
+          );
+        }
         setEvents((all) => all.filter((e) => e.id !== eventId));
         setReports((all) => all.filter((r) => r.eventId !== eventId));
         notify("Event deleted");
       }
-    }),
-    [events, reports, toast, loading, loadError, mockMode, notify, markRead]
-  );
+    };
+  }, [events, reports, toast, loading, loadError, mockMode, notify, markRead]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
