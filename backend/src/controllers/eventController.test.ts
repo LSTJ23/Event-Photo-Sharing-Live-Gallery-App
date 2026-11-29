@@ -51,6 +51,13 @@ describe("admin event creation", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("returns a JSON error for a malformed request body", async () => {
+    const response = await request(app).post("/api/admin/events")
+      .set("Authorization", "Bearer t").set("Content-Type", "application/json").send("{bad");
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: "Invalid request body." });
+  });
+
   it("does not expose the old unauthenticated event routes", async () => {
     expect((await request(app).post("/api/events").send(input)).status).toBe(404);
     expect((await request(app).delete(`/api/events/${eventId}`)).status).toBe(404);

@@ -21,13 +21,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const { data, error } = await getSupabase().auth.getSession();
   if (error) throw error;
   if (!data.session) throw new Error("Please sign in again.");
-  const response = await fetch(`/api/admin${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-    cache: "no-store"
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
+  let response: Response;
+  try {
+    response = await fetch(`/api/admin${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+      cache: "no-store"
+    });
+  } catch {
+    throw new Error("Cannot reach the server. Check your connection and try again.");
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = result && typeof result.error === "string" ? result.error : "";
+    throw new Error(message || `The server could not complete the request (${response.status}). Please try again.`);
+  }
+  if (result === null) throw new Error("The server sent an unreadable response. Please try again.");
   return result as T;
 }
 

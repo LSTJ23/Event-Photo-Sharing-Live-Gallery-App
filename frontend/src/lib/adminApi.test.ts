@@ -47,6 +47,16 @@ describe("admin event API", () => {
     await expect(createEvent(form)).rejects.toThrow("Database unavailable.");
   });
 
+  it("never exposes raw JSON parse errors or network errors", async () => {
+    const bad = { ok: false, status: 502, json: async () => { throw new SyntaxError("Unexpected token < in JSON"); } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(bad));
+    await expect(createEvent(form)).rejects.toThrow(/could not complete the request \(502\)/);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(createEvent(form)).rejects.toThrow("Cannot reach the server");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => { throw new SyntaxError("x"); } }));
+    await expect(createEvent(form)).rejects.toThrow("unreadable response");
+  });
+
   it("loads stored events and converts timestamps back to local time", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => [row] }));
     const events = await listEvents();

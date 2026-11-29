@@ -57,5 +57,11 @@ export function createApp(
     app.get("/api/admin/organizers", events.organizers);
   }
 
+  app.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {
+    if (response.headersSent) return next(error);
+    const status = typeof error === "object" && error !== null && "status" in error && error.status === 400 ? 400 : 500;
+    response.status(status).json({ error: status === 400 ? "Invalid request body." : "Something went wrong. Please try again." });
+  });
+
   return app;
 }
