@@ -56,6 +56,43 @@ function handler(
 }
 
 const eventColumns = "id,organizer_id,name,location,hashtag,start_at,end_at,photo_capacity,share_slug,share_link_active,archived_at,created_at";
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function eventId(value: unknown): string {
+  if (typeof value !== "string" || !uuidPattern.test(value)) throw new EventError(404, "Event not found.");
+  return value;
+}
+
+function parseEventInput(body: Record<string, unknown> | undefined) {
+  const name = text(body?.name, "event name");
+  const location = text(body?.venue, "venue");
+  const organizerId = text(body?.organizerId, "organizer");
+  if (!uuidPattern.test(organizerId)) throw new EventError(400, "Invalid organizer.");
+  const capacity = body?.capacity;
+  if (typeof capacity !== "number" || !Number.isInteger(capacity) || capacity < 1 || capacity > 2147483647) {
+    throw new EventError(400, "Photo capacity must be a positive whole number.");
+  }
+  const startAt = instant(body?.startAt, "start time");
+  const endAt = instant(body?.endAt, "end time");
+  if (endAt <= startAt) throw new EventError(400, "Event must end after it starts.");
+  const hashtagValue = body?.hashtag;
+  if (hashtagValue !== undefined && typeof hashtagValue !== "string") {
+    throw new EventError(400, "Invalid hashtag.");
+  }
+  const hashtag = typeof hashtagValue === "string" ? hashtagValue.trim().replace(/^#/, "") : "";
+  if (hashtag && (hashtag.length > 500 || !/^[A-Za-z0-9_]+$/.test(hashtag))) {
+    throw new EventError(400, "Hashtag must contain only letters, numbers, and underscores.");
+  }
+  const now = Date.now();
+  const status = now < Date.parse(startAt) ? "upcoming" : now <= Date.parse(endAt) ? "ongoing" : "ended";
+  return {
+    organizerId, status,
+    fields: {
+      organizer_id: organizerId, name, location, hashtag: hashtag || null,
+      start_at: startAt, end_at: endAt, photo_capacity: capacity, status
+    }
+  };
+}
 
 export function createEventHandlers(supabase: SupabaseClient, auth: AuthService) {
   async function eventsWithStats(organizerId?: string) {
@@ -75,9 +112,38 @@ export function createEventHandlers(supabase: SupabaseClient, auth: AuthService)
     });
   }
 
+  async function requireActiveOrganizer(organizerId: string) {
+    const organizer = await supabase.from("staff_users").select("id")
+      .eq("id", organizerId).eq("role", "organizer").eq("is_active", true).maybeSingle();
+    if (organizer.error) throw organizer.error;
+    if (!organizer.data) throw new EventError(400, "Choose an active organizer.");
+  }
+
+  async function withStats<T extends { id: string }>(row: T) {
+    const stats = await supabase.from("event_stats").select("participant_count,photo_count")
+      .eq("event_id", row.id).maybeSingle();
+    if (stats.error) throw stats.error;
+    if (!stats.data) throw new Error("Missing event statistics.");
+    return { ...row, participant_count: stats.data.participant_count, photo_count: stats.data.photo_count };
+  }
+
   return {
     organizerEvents: handler(auth, "organizer", async (_req, res, user) => {
       res.json(await eventsWithStats(user.id));
+    }),
+
+    organizerSetArchived: handler(auth, "organizer", async (req, res, user) => {
+      const slug = req.params.slug;
+      if (typeof slug !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(slug)) throw new EventError(404, "Event not found.");
+      if (typeof req.body?.archived !== "boolean") throw new EventError(400, "Invalid archived value.");
+      const now = new Date().toISOString();
+      let query = supabase.from("events").update({ archived_at: req.body.archived ? now : null })
+        .eq("share_slug", slug).eq("organizer_id", user.id);
+      if (req.body.archived) query = query.lt("end_at", now);
+      const { data, error } = await query.select(eventColumns).maybeSingle();
+      if (error) throw error;
+      if (!data) throw new EventError(404, "Event not found, or it has not ended yet.");
+      res.json(await withStats(data));
     }),
 
     organizers: handler(auth, "admin", async (_req, res) => {
@@ -96,41 +162,55 @@ export function createEventHandlers(supabase: SupabaseClient, auth: AuthService)
     }),
 
     createEvent: handler(auth, "admin", async (req, res) => {
-      const name = text(req.body?.name, "event name");
-      const location = text(req.body?.venue, "venue");
-      const organizerId = text(req.body?.organizerId, "organizer");
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizerId)) {
-        throw new EventError(400, "Invalid organizer.");
-      }
-      const capacity: unknown = req.body?.capacity;
-      if (typeof capacity !== "number" || !Number.isInteger(capacity) || capacity < 1 || capacity > 2147483647) {
-        throw new EventError(400, "Photo capacity must be a positive whole number.");
-      }
-      const startAt = instant(req.body?.startAt, "start time");
-      const endAt = instant(req.body?.endAt, "end time");
-      if (endAt <= startAt) throw new EventError(400, "Event must end after it starts.");
-      const hashtagValue: unknown = req.body?.hashtag;
-      if (hashtagValue !== undefined && typeof hashtagValue !== "string") {
-        throw new EventError(400, "Invalid hashtag.");
-      }
-      const hashtag = typeof hashtagValue === "string" ? hashtagValue.trim().replace(/^#/, "") : "";
-      if (hashtag && (hashtag.length > 500 || !/^[A-Za-z0-9_]+$/.test(hashtag))) {
-        throw new EventError(400, "Hashtag must contain only letters, numbers, and underscores.");
-      }
-
-      const organizer = await supabase.from("staff_users").select("id")
-        .eq("id", organizerId).eq("role", "organizer").eq("is_active", true).maybeSingle();
-      if (organizer.error) throw organizer.error;
-      if (!organizer.data) throw new EventError(400, "Choose an active organizer.");
-
-      const now = Date.now();
-      const status = now < Date.parse(startAt) ? "upcoming" : now <= Date.parse(endAt) ? "ongoing" : "ended";
-      const { data, error } = await supabase.from("events").insert({
-        organizer_id: organizerId, name, location, hashtag: hashtag || null,
-        start_at: startAt, end_at: endAt, photo_capacity: capacity, status
-      }).select(eventColumns).single();
+      const input = parseEventInput(req.body);
+      await requireActiveOrganizer(input.organizerId);
+      const { data, error } = await supabase.from("events").insert(input.fields).select(eventColumns).single();
       if (error) throw error;
       res.status(201).json({ ...data, participant_count: 0, photo_count: 0 });
+    }),
+
+    updateEvent: handler(auth, "admin", async (req, res) => {
+      const id = eventId(req.params.id);
+      const input = parseEventInput(req.body);
+      await requireActiveOrganizer(input.organizerId);
+      const { data, error } = await supabase.from("events").update(input.fields)
+        .eq("id", id).select(eventColumns).maybeSingle();
+      if (error) {
+        if (error.message.includes("Photo capacity cannot be lower")) {
+          throw new EventError(409, "Photo capacity cannot be lower than the number of photos already shared.");
+        }
+        throw error;
+      }
+      if (!data) throw new EventError(404, "Event not found.");
+      res.json(await withStats(data));
+    }),
+
+    setArchived: handler(auth, "admin", async (req, res) => {
+      const id = eventId(req.params.id);
+      if (typeof req.body?.archived !== "boolean") throw new EventError(400, "Invalid archived value.");
+      const { data, error } = await supabase.from("events")
+        .update({ archived_at: req.body.archived ? new Date().toISOString() : null })
+        .eq("id", id).select(eventColumns).maybeSingle();
+      if (error) throw error;
+      if (!data) throw new EventError(404, "Event not found.");
+      res.json(await withStats(data));
+    }),
+
+    organizerDeleteEvent: handler(auth, "organizer", async (req, res, user) => {
+      const slug = req.params.slug;
+      if (typeof slug !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(slug)) throw new EventError(404, "Event not found.");
+      const { data, error } = await supabase.from("events").delete()
+        .eq("share_slug", slug).eq("organizer_id", user.id).lt("end_at", new Date().toISOString()).select("id");
+      if (error) throw error;
+      if (data.length === 0) throw new EventError(404, "Event not found, or it has not ended yet.");
+      res.status(204).end();
+    }),
+
+    deleteEvent: handler(auth, "admin", async (req, res) => {
+      const { data, error } = await supabase.from("events").delete().eq("id", eventId(req.params.id)).select("id");
+      if (error) throw error;
+      if (data.length === 0) throw new EventError(404, "Event not found.");
+      res.status(204).end();
     })
   };
 }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 vi.mock("./supabase", () => ({ getSupabase: () => ({ auth: { getSession } }) }));
 
-import { createEvent, listEvents } from "./adminApi";
+import { createEvent, deleteEvent, listEvents, updateEvent } from "./adminApi";
 
 const form = {
   name: "Event", venue: "Venue", organizerId: "organizer", hashtag: "Event",
@@ -62,6 +62,17 @@ describe("admin event API", () => {
     const events = await listEvents();
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ id: "uuid", date: form.date, time: form.time, endDate: form.endDate, endTime: form.endTime });
+  });
+
+  it("updates with PUT and deletes without expecting a JSON body", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => row })
+      .mockResolvedValueOnce({ ok: true, status: 204, json: async () => { throw new SyntaxError("empty"); } });
+    vi.stubGlobal("fetch", fetch);
+    await updateEvent("uuid", form);
+    expect(fetch).toHaveBeenNthCalledWith(1, "/api/admin/events/uuid", expect.objectContaining({ method: "PUT" }));
+    await expect(deleteEvent("uuid")).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenNthCalledWith(2, "/api/admin/events/uuid", expect.objectContaining({ method: "DELETE" }));
   });
 
   it("does not submit without a session", async () => {

@@ -125,8 +125,13 @@ to an existing active organizer in `staff_users`. The browser converts selected
 local dates and times to UTC; the database generates the event UUID and public
 share slug. Failed requests are shown in the form and are not saved in memory.
 Event organizer invitations are not sent; provision organizers separately.
-Event editing, archiving, restoration, and deletion are not yet implemented.
-The organizer dashboard (`GET /api/organizer/events`) lists only the events
+Admins can edit, archive, restore, and permanently delete events
+(`PUT /api/admin/events/:id`, `PATCH /api/admin/events/:id/archive`,
+`DELETE /api/admin/events/:id`). Edits use the same validation as creation and
+never change the event id or share link; capacity cannot drop below the photos
+already shared. Deleting an event also deletes its participants, photos, and
+reports from the database, but not image files in Storage; clean those up
+separately. Organizer-side archive, restore, and delete are not yet implemented.The organizer dashboard (`GET /api/organizer/events`) lists only the events
 assigned to the signed-in organizer, with the share slug as the event id in its
 URLs. Organizer reports, organizer management, and photo/gallery screens still
 use mock data (the organizer dashboard shows no reports until they are built).
