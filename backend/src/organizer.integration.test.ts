@@ -1,10 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import express from "express";
-import request from "supertest";
-import { createSupabaseAuthService } from "../authService.js";
-import { createEventHandlers } from "../eventController.js";
-import { createApp } from "../app.js";
 
 // These tests are integration tests that require a Supabase instance
 // They are skipped by default and should be run against a test Supabase project
@@ -13,12 +9,17 @@ import { createApp } from "../app.js";
 describe.skip("Event Organizer Creation Integration", () => {
   let supabaseUrl: string;
   let supabaseServiceKey: string;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let supabase: SupabaseClient;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let app: express.Application;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let adminToken: string;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let testAdminUserId: string;
 
-  beforeEach(async () => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async function beforeEach() {
     supabaseUrl = process.env.SUPABASE_URL || "";
     supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
@@ -28,7 +29,7 @@ describe.skip("Event Organizer Creation Integration", () => {
 
     // This is a placeholder - actual test would need real Supabase setup
     // The createApp function and routes are tested in eventController.test.ts
-  });
+  }
 
   describe("POST /api/admin/organizers", () => {
     it("should create an organizer with temporary password", async () => {
@@ -86,7 +87,8 @@ describe.skip("Event Organizer Creation Integration", () => {
     });
   });
 
-  afterEach(async () => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async function afterEach() {
     // Cleanup test data
-  });
+  }
 });

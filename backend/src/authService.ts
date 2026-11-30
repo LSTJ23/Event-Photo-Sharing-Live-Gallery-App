@@ -1,5 +1,5 @@
 import { createClient, type Session, type SupabaseClient, type User } from "@supabase/supabase-js";
-import { AuthError, type AuthService, type AuthUser, type LoginResult, type OrganizerCreationResult } from "./controllers/authController.js";
+import { AuthError, type AuthService, type AuthUser, type LoginResult } from "./controllers/authController.js";
 import { generateTemporaryPassword } from "./utils.js";
 
 function participantDetails(value: unknown): { name: string; email: string } {
