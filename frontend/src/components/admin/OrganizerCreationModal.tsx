@@ -27,7 +27,7 @@ export function OrganizerCreationModalView() {
           <p>
             <strong>{organizerCreationModal.person}</strong> has been created as an event organizer.
           </p>
-          <p>An invitation email has been sent to <strong>{organizerCreationModal.email}</strong>.</p>
+          <p>NOTE: This temporary password will only be shown once. Make sure to copy it before closing this modal.</p>
           
           <div className={styles.passwordSection}>
             <p className={styles.passwordLabel}>Temporary Password:</p>
