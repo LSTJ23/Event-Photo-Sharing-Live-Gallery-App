@@ -27,7 +27,7 @@ interface AdminStore {
   getOrganizer: (id: string) => Organizer | undefined;
   createEvent: (form: EventForm) => Promise<void>;
   updateEvent: (id: string, form: EventForm) => Promise<void>;
-  createOrganizer: (form: UserForm) => void;
+  createOrganizer: (form: UserForm) => Promise<void>;
   updateOrganizer: (id: string, form: UserForm) => void;
   resendInvite: (id: string) => void;
   /** Past events: tuck away, bring back, or delete for good. */
@@ -122,12 +122,13 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         notify("Changes saved.");
       },
 
-      createOrganizer: (form) => {
+      createOrganizer: async (form) => {
+        const organizerData = await adminApi.createOrganizer(form);
         const organizer: Organizer = {
-          id: `org-${Date.now()}`,
-          org: form.org.trim(),
-          person: form.person.trim(),
-          email: form.email.trim(),
+          id: organizerData.id,
+          org: organizerData.organizationName || form.org.trim(),
+          person: organizerData.fullName,
+          email: organizerData.email,
           status: "invited"
         };
         setOrganizers((all) => [...all, organizer]);

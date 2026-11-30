@@ -57,6 +57,7 @@ export function createApp(
     app.patch("/api/admin/events/:id/archive", events.setArchived);
     app.delete("/api/admin/events/:id", events.deleteEvent);
     app.get("/api/admin/events", events.listEvents);
+    app.post("/api/admin/organizers", events.createOrganizer);
     app.get("/api/admin/organizers", events.organizers);
     app.get("/api/organizer/events", events.organizerEvents);
     app.patch("/api/organizer/events/:slug/archive", events.organizerSetArchived);

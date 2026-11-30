@@ -6,13 +6,13 @@ import { PageHeader } from "@/components/admin/AdminShell";
 import { useBackTo } from "@/components/admin/useBackTo";
 import { useAdminStore } from "@/components/admin/AdminStore";
 import { UserFormView } from "@/components/admin/UserFormView";
+import { type UserForm } from "@/lib/adminData";
 import styles from "@/components/admin/dashboard.module.css";
 
-/** Edit an organizer's details. */
 export default function EditUserPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { getOrganizer, updateOrganizer } = useAdminStore();
+  const { getOrganizer, updateOrganizer, notify } = useAdminStore();
   const org = getOrganizer(id);
   const back = useBackTo("/admin/users");
 
@@ -27,6 +27,15 @@ export default function EditUserPage() {
     );
   }
 
+  const handleSubmit = async (form: UserForm) => {
+    try {
+      await updateOrganizer(org.id, form);
+      router.push(back);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not save changes.");
+    }
+  };
+
   return (
     <div className={styles.centered}>
       <PageHeader title="Edit User" back={back} subtitle={org.org} />
@@ -35,10 +44,7 @@ export default function EditUserPage() {
         editingId={org.id}
         submitLabel="Save changes"
         cancelHref={back}
-        onSubmit={(form) => {
-          updateOrganizer(org.id, form);
-          router.push(back);
-        }}
+        onSubmit={handleSubmit}
       />
     </div>
   );

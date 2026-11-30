@@ -34,12 +34,23 @@ export class AuthError extends Error {
   }
 }
 
+export interface OrganizerCreationResult {
+  id: string;
+  email: string;
+  fullName: string;
+  organizationName: string | null;
+  temporaryPassword: string;
+  mustChangePassword: boolean;
+  createdAt: string;
+}
+
 export interface AuthService {
   joinEvent(email: string, name: string, eventId: string): Promise<LoginResult>;
   signIn(email: string, password: string): Promise<LoginResult>;
   currentUser(token: string, eventId?: string): Promise<AuthUser>;
   changePassword(token: string, password: string): Promise<AuthUser>;
   event(eventId: string): Promise<PublicEvent>;
+  createOrganizerAccount(email: string, fullName: string, organizationName: string | null, createdByUserId: string): Promise<OrganizerCreationResult>;
 }
 
 function requiredString(value: unknown): string {

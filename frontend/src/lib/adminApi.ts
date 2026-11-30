@@ -1,5 +1,5 @@
 import { getSupabase } from "./supabase";
-import type { AdminEvent, EventForm, Organizer } from "./adminData";
+import type { AdminEvent, EventForm, Organizer, UserForm } from "./adminData";
 
 export interface EventRow {
   id: string;
@@ -15,6 +15,16 @@ export interface EventRow {
   archived_at: string | null;
   participant_count: number;
   photo_count: number;
+}
+
+export interface OrganizerCreationResponse {
+  id: string;
+  email: string;
+  fullName: string;
+  organizationName: string | null;
+  temporaryPassword: string;
+  mustChangePassword: boolean;
+  createdAt: string;
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -105,4 +115,15 @@ export async function setEventArchived(id: string, archived: boolean): Promise<A
 
 export async function deleteEvent(id: string): Promise<void> {
   await request<void>(`/api/admin/events/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function createOrganizer(form: UserForm): Promise<OrganizerCreationResponse> {
+  return request<OrganizerCreationResponse>("/api/admin/organizers", {
+    method: "POST",
+    body: JSON.stringify({
+      email: form.email.trim().toLowerCase(),
+      fullName: form.person.trim(),
+      organizationName: form.org.trim()
+    })
+  });
 }
