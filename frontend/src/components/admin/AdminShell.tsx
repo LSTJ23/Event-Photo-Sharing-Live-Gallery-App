@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChartIcon, ChevronLeftIcon, CloseIcon, FlagIcon, GalleryIcon, MenuIcon, StarIcon, UsersIcon } from "../icons";
 import { AdminStoreProvider, useAdminStore } from "./AdminStore";
+import { OrganizerCreationModalView } from "./OrganizerCreationModal";
 import { useCurrentUser } from "../useCurrentUser";
 import styles from "./dashboard.module.css";
 
@@ -150,6 +151,8 @@ function Frame({ children }: { children: React.ReactNode }) {
       )}
 
       <main className={styles.main}>{children}</main>
+
+      <OrganizerCreationModalView />
 
       {toast && (
         <div className={styles.toast} role="status">

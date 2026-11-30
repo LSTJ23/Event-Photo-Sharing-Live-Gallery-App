@@ -165,12 +165,12 @@ export function createEventHandlers(supabase: SupabaseClient, auth: AuthService)
 
     organizers: handler(auth, "admin", async (_req, res) => {
       const { data, error } = await supabase.from("staff_users")
-        .select("id,full_name,organization_name,email")
+        .select("id,full_name,organization_name,email,must_change_password")
         .eq("role", "organizer").eq("is_active", true).order("full_name");
       if (error) throw error;
       res.json(data.map((row) => ({
         id: row.id, person: row.full_name, org: row.organization_name || row.full_name,
-        email: row.email, status: "active"
+        email: row.email, status: row.must_change_password ? "invited" : "active"
       })));
     }),
 
