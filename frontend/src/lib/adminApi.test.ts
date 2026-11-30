@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 vi.mock("./supabase", () => ({ getSupabase: () => ({ auth: { getSession } }) }));
 
-import { createEvent, deleteEvent, listEvents, updateEvent } from "./adminApi";
+import { createEvent, createOrganizer, deleteEvent, listEvents, updateEvent } from "./adminApi";
 
 const form = {
   name: "Event", venue: "Venue", organizerId: "organizer", hashtag: "Event",
@@ -80,6 +80,52 @@ describe("admin event API", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     await expect(createEvent(form)).rejects.toThrow("Please sign in again.");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin organizer API", () => {
+  it("creates an organizer with the form data mapped to request fields", async () => {
+    const response = {
+      id: "org-id",
+      email: "test@example.com",
+      fullName: "Test Person",
+      organizationName: "Test Org",
+      temporaryPassword: "TempPass123!@#",
+      mustChangePassword: true,
+      createdAt: new Date().toISOString()
+    };
+    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => response });
+    vi.stubGlobal("fetch", fetch);
+    const form = { org: "Test Org", person: "Test Person", email: "TEST@EXAMPLE.COM" };
+    const result = await createOrganizer(form);
+    expect(fetch).toHaveBeenCalledWith("/api/admin/organizers", expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({ Authorization: "Bearer access" })
+    }));
+    const body = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(body).toEqual({
+      email: "test@example.com",
+      fullName: "Test Person",
+      organizationName: "Test Org"
+    });
+    expect(result).toEqual(response);
+  });
+
+  it("surfaces API failures when creating an organizer", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 409, json: async () => ({ error: "An organizer with this email already exists." })
+    }));
+    const form = { org: "Test Org", person: "Test Person", email: "test@example.com" };
+    await expect(createOrganizer(form)).rejects.toThrow("An organizer with this email already exists.");
+  });
+
+  it("does not create an organizer without a session", async () => {
+    getSession.mockResolvedValue({ data: { session: null }, error: null });
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const form = { org: "Test Org", person: "Test Person", email: "test@example.com" };
+    await expect(createOrganizer(form)).rejects.toThrow("Please sign in again.");
     expect(fetch).not.toHaveBeenCalled();
   });
 });

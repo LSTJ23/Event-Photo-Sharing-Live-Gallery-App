@@ -1,5 +1,6 @@
 import { createClient, type Session, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { AuthError, type AuthService, type AuthUser, type LoginResult } from "./controllers/authController.js";
+import { generateTemporaryPassword } from "./utils.js";
 
 function participantDetails(value: unknown): { name: string; email: string } {
   if (typeof value !== "object" || value === null ||
@@ -177,6 +178,94 @@ export function createSupabaseAuthService(
         date: (event.start_at as string).slice(0, 10),
         location: event.location as string,
         shareLinkActive: event.share_link_active as boolean
+      };
+    },
+    async createOrganizerAccount(email, fullName, organizationName, createdByUserId) {
+      const lowerEmail = email.toLowerCase();
+      
+      // Check if organizer already exists
+      const { data: existing, error: lookupError } = await admin.from("staff_users")
+        .select("id")
+        .eq("email", lowerEmail)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing) {
+        throw new AuthError(409, "An organizer with this email already exists.");
+      }
+      
+      // Generate temporary password
+      const temporaryPassword = generateTemporaryPassword();
+      
+      // Create Auth user
+      const { data: authData, error: authError } = await admin.auth.admin.createUser({
+        email: lowerEmail,
+        password: temporaryPassword,
+        email_confirm: true,
+      });
+      if (authError) {
+        if (authError.status === 422 && authError.message.includes("already exists")) {
+          throw new AuthError(409, "An organizer with this email already exists.");
+        }
+        if (authError.status && authError.status < 500) {
+          throw new AuthError(400, "Could not create organizer account. Check your input.");
+        }
+        throw authError;
+      }
+      if (!authData.user) {
+        throw new Error("Auth user creation returned no user data.");
+      }
+      
+      // Create staff_users record
+      const { data: staffData, error: staffError } = await admin.from("staff_users")
+        .insert({
+          id: authData.user.id,
+          email: lowerEmail,
+          full_name: fullName,
+          organization_name: organizationName || null,
+          role: "organizer",
+          must_change_password: true,
+          created_by: createdByUserId,
+        })
+        .select("id,email,full_name,organization_name,must_change_password,created_at")
+        .single();
+      if (staffError) {
+        // Try to clean up the Auth user if the staff record creation fails
+        try {
+          await admin.auth.admin.deleteUser(authData.user.id);
+        } catch (cleanupError) {
+          console.error("Failed to clean up Auth user after staff record creation failed:", cleanupError);
+        }
+        if (staffError.code === "23505") {
+          throw new AuthError(409, "An organizer with this email already exists.");
+        }
+        throw staffError;
+      }
+      
+      // Log audit event
+      try {
+        await admin.from("audit_logs").insert({
+          staff_id: createdByUserId,
+          action: "CREATE_ORGANIZER",
+          entity_type: "organizer",
+          entity_id: authData.user.id,
+          metadata: {
+            email: lowerEmail,
+            full_name: fullName,
+            organization_name: organizationName,
+          },
+        });
+      } catch (auditError) {
+        console.error("Failed to log audit event for organizer creation:", auditError);
+      }
+      
+      return {
+        id: authData.user.id,
+        email: lowerEmail,
+        fullName: fullName,
+        organizationName: organizationName || null,
+        temporaryPassword,
+        mustChangePassword: true,
+        createdAt: (staffData.created_at as string),
       };
     }
   };
