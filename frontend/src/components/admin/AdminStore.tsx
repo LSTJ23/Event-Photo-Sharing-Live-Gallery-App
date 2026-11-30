@@ -15,6 +15,12 @@ import * as adminApi from "@/lib/adminApi";
 
 // Organizer management and reports still use sample/in-memory data.
 
+export interface OrganizerCreationModal {
+  person: string;
+  email: string;
+  temporaryPassword: string;
+}
+
 interface AdminStore {
   events: AdminEvent[];
   organizers: Organizer[];
@@ -22,6 +28,7 @@ interface AdminStore {
   toast: string;
   loading: boolean;
   loadError: string;
+  organizerCreationModal: OrganizerCreationModal | null;
   notify: (message: string) => void;
   getEvent: (id: string) => AdminEvent | undefined;
   getOrganizer: (id: string) => Organizer | undefined;
@@ -30,6 +37,7 @@ interface AdminStore {
   createOrganizer: (form: UserForm) => Promise<void>;
   updateOrganizer: (id: string, form: UserForm) => void;
   resendInvite: (id: string) => void;
+  closeOrganizerCreationModal: () => void;
   /** Past events: tuck away, bring back, or delete for good. */
   archiveEvent: (id: string) => void;
   restoreEvent: (id: string) => void;
@@ -56,6 +64,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(!mockMode);
   const [loadError, setLoadError] = useState("");
+  const [organizerCreationModal, setOrganizerCreationModal] = useState<OrganizerCreationModal | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const notify = useCallback((message: string) => {
@@ -98,6 +107,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
       toast,
       loading,
       loadError,
+      organizerCreationModal,
       notify,
       getEvent: (id) => events.find((e) => e.id === id),
       getOrganizer,
@@ -132,7 +142,11 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           status: "invited"
         };
         setOrganizers((all) => [...all, organizer]);
-        notify(`${organizer.person} added. A login link was sent to ${organizer.email}.`);
+        setOrganizerCreationModal({
+          person: organizer.person,
+          email: organizer.email,
+          temporaryPassword: organizerData.temporaryPassword || ""
+        });
       },
       updateOrganizer: (id, form) => {
         setOrganizers((all) =>
@@ -143,6 +157,9 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
       resendInvite: (id) => {
         const o = getOrganizer(id);
         if (o) notify(`Invite sent again to ${o.email}`);
+      },
+      closeOrganizerCreationModal: () => {
+        setOrganizerCreationModal(null);
       },
       archiveEvent: (id) => {
         if (mockMode) {
@@ -187,7 +204,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         notify("Photo deleted");
       }
     };
-  }, [events, organizers, reports, toast, notify, loading, loadError, mockMode]);
+  }, [events, organizers, reports, toast, notify, loading, loadError, organizerCreationModal, mockMode]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
