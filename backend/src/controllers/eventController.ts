@@ -55,6 +55,23 @@ function handler(
   };
 }
 
+function emailString(value: unknown, field: string): string {
+  const email = text(value, field).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new EventError(400, `Invalid ${field}.`);
+  }
+  return email;
+}
+
+function optionalText(value: unknown, field: string): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") throw new EventError(400, `Invalid ${field}.`);
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed.length > 500) throw new EventError(400, `Invalid ${field}.`);
+  return trimmed;
+}
+
 const eventColumns = "id,organizer_id,name,location,hashtag,start_at,end_at,photo_capacity,share_slug,share_link_active,archived_at,created_at";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -211,6 +228,15 @@ export function createEventHandlers(supabase: SupabaseClient, auth: AuthService)
       if (error) throw error;
       if (data.length === 0) throw new EventError(404, "Event not found.");
       res.status(204).end();
+    }),
+
+    createOrganizer: handler(auth, "admin", async (req, res, user) => {
+      const email = emailString(req.body?.email, "email");
+      const fullName = text(req.body?.fullName, "full name");
+      const organizationName = optionalText(req.body?.organizationName, "organization name");
+      
+      const result = await auth.createOrganizerAccount(email, fullName, organizationName, user.id);
+      res.status(201).json(result);
     })
   };
 }

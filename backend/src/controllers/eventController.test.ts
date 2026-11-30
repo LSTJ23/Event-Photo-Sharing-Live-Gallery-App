@@ -8,7 +8,12 @@ const organizerId = "11111111-1111-4111-8111-111111111111";
 const eventId = "22222222-2222-4222-8222-222222222222";
 const admin = { id: "admin", name: "Admin", email: "admin@example.test", role: "admin" as const, mustChangePassword: false };
 const auth: AuthService = {
-  signIn: vi.fn(), joinEvent: vi.fn(), currentUser: vi.fn(), changePassword: vi.fn(), event: vi.fn()
+  signIn: vi.fn(),
+  joinEvent: vi.fn(),
+  currentUser: vi.fn(),
+  changePassword: vi.fn(),
+  event: vi.fn(),
+  createOrganizerAccount: vi.fn()
 };
 const input = {
   name: " Event ", venue: " Venue ", organizerId, hashtag: "#MyEvent",
@@ -269,5 +274,106 @@ describe("admin event creation", () => {
     const response = await request(app).get("/api/admin/events").set("Authorization", "Bearer token");
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject([{ id: eventId, participant_count: 2, photo_count: 3 }]);
+  });
+});
+
+describe("admin organizer creation", () => {
+  const token = { Authorization: "Bearer token" };
+
+  beforeEach(() => {
+    vi.mocked(auth.createOrganizerAccount).mockResolvedValue({
+      id: "new-org-id",
+      email: "organizer@example.com",
+      fullName: "John Organizer",
+      organizationName: "Test Org",
+      temporaryPassword: "TempPass123!@#",
+      mustChangePassword: true,
+      createdAt: "2026-11-30T01:03:59.308Z",
+    });
+  });
+
+  it("creates an organizer with temporary password", async () => {
+    const payload = {
+      email: "organizer@example.com",
+      fullName: "John Organizer",
+      organizationName: "Test Org",
+    };
+
+    const response = await request(app).post("/api/admin/organizers").set(token).send(payload);
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({
+      id: "new-org-id",
+      email: "organizer@example.com",
+      fullName: "John Organizer",
+      organizationName: "Test Org",
+      mustChangePassword: true,
+    });
+    expect(response.body.temporaryPassword).toBeDefined();
+    expect(typeof response.body.temporaryPassword).toBe("string");
+    expect(response.body.temporaryPassword.length).toBeGreaterThan(0);
+  });
+
+  it("requires admin role", async () => {
+    vi.mocked(auth.currentUser).mockResolvedValue({ ...admin, role: "organizer" });
+    const response = await request(app).post("/api/admin/organizers").set(token).send({
+      email: "organizer@example.com",
+      fullName: "John",
+    });
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("validates email format before database access", async () => {
+    const response = await request(app).post("/api/admin/organizers").set(token).send({
+      email: "invalid-email",
+      fullName: "John",
+    });
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("validates required fields", async () => {
+    expect((await request(app).post("/api/admin/organizers").set(token).send({
+      email: "organizer@example.com",
+    })).status).toBe(400);
+    expect((await request(app).post("/api/admin/organizers").set(token).send({
+      fullName: "John",
+    })).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows optional organization name", async () => {
+    vi.mocked(auth.createOrganizerAccount).mockResolvedValue({
+      id: "new-org-id",
+      email: "organizer@example.com",
+      fullName: "John Organizer",
+      organizationName: null,
+      temporaryPassword: "TempPass123!@#",
+      mustChangePassword: true,
+      createdAt: "2026-11-30T01:03:59.308Z",
+    });
+
+    const response = await request(app).post("/api/admin/organizers").set(token).send({
+      email: "organizer@example.com",
+      fullName: "John Organizer",
+    });
+    expect(response.status).toBe(201);
+    expect(response.body.organizationName).toBeNull();
+  });
+
+  it("returns 401 without authentication", async () => {
+    const response = await request(app).post("/api/admin/organizers").send({
+      email: "organizer@example.com",
+      fullName: "John",
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it("requires password change on first login", async () => {
+    const response = await request(app).post("/api/admin/organizers").set(token).send({
+      email: "organizer@example.com",
+      fullName: "John",
+    });
+    expect(response.body.mustChangePassword).toBe(true);
   });
 });

@@ -19,12 +19,13 @@ export function UserFormView({
   editingId?: string;
   submitLabel: string;
   cancelHref?: string;
-  onSubmit: (form: UserForm) => void;
+  onSubmit: (form: UserForm) => Promise<void> | void;
 }) {
   const { organizers } = useAdminStore();
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<FormErrors<UserForm>>({});
   const [tried, setTried] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const field = (name: keyof UserForm, label: string, placeholder: string, type = "text") => (
     <div className={styles.field}>
@@ -39,6 +40,7 @@ export function UserFormView({
         placeholder={placeholder}
         autoComplete="off"
         required
+        disabled={submitting}
         aria-invalid={!!errors[name] || undefined}
         aria-describedby={errors[name] ? `uh-${name}` : undefined}
         onChange={(e) => {
@@ -59,13 +61,21 @@ export function UserFormView({
     <form
       className={styles.card}
       noValidate
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const found = userFormErrors(form, organizers, editingId);
         setErrors(found);
         setTried(true);
-        if (Object.keys(found).length === 0) onSubmit(form);
-        else document.getElementById(`u-${Object.keys(found)[0]}`)?.focus();
+        if (Object.keys(found).length === 0) {
+          setSubmitting(true);
+          try {
+            await onSubmit(form);
+          } finally {
+            setSubmitting(false);
+          }
+        } else {
+          document.getElementById(`u-${Object.keys(found)[0]}`)?.focus();
+        }
       }}
     >
       <div className={styles.fields}>
@@ -74,11 +84,13 @@ export function UserFormView({
         {field("email", "Email", "name@organization.com", "email")}
       </div>
       <div className={styles.formFoot}>
-        <Link href={cancelHref} className={styles.btn}>
+        <Link href={cancelHref} className={styles.btn} onClick={(e) => {
+          if (submitting) e.preventDefault();
+        }}>
           Cancel
         </Link>
-        <button type="submit" className={styles.btnDark}>
-          {submitLabel}
+        <button type="submit" className={styles.btnDark} disabled={submitting}>
+          {submitting ? "Creating..." : submitLabel}
         </button>
       </div>
     </form>
