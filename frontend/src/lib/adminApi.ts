@@ -127,3 +127,17 @@ export async function createOrganizer(form: UserForm): Promise<OrganizerCreation
     })
   });
 }
+
+export async function updateOrganizer(id: string, form: UserForm): Promise<Organizer> {
+  return request<Organizer>(`/api/admin/organizers/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      fullName: form.person.trim(),
+      organizationName: form.org.trim()
+    })
+  });
+}
+
+export async function deleteOrganizer(id: string): Promise<void> {
+  await request<void>(`/api/admin/organizers/${encodeURIComponent(id)}`, { method: "DELETE" });
+}

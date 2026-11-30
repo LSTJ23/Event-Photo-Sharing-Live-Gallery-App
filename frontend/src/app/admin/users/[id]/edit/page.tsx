@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useState } from "react";
 import { PageHeader } from "@/components/admin/AdminShell";
 import { useBackTo } from "@/components/admin/useBackTo";
 import { useAdminStore } from "@/components/admin/AdminStore";
@@ -12,7 +13,8 @@ import styles from "@/components/admin/dashboard.module.css";
 export default function EditUserPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { getOrganizer, updateOrganizer, notify } = useAdminStore();
+  const { getOrganizer, updateOrganizer, deleteOrganizer, notify } = useAdminStore();
+  const [deleting, setDeleting] = useState(false);
   const org = getOrganizer(id);
   const back = useBackTo("/admin/users");
 
@@ -36,6 +38,18 @@ export default function EditUserPage() {
     }
   };
 
+  const handleDelete = async () => {
+    if (!confirm(`Are you sure you want to delete ${org.person}? This action cannot be undone.`)) return;
+    setDeleting(true);
+    try {
+      await deleteOrganizer(org.id);
+      router.push(back);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not delete organizer.");
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className={styles.centered}>
       <PageHeader title="Edit User" back={back} subtitle={org.org} />
@@ -46,6 +60,15 @@ export default function EditUserPage() {
         cancelHref={back}
         onSubmit={handleSubmit}
       />
+      <button
+        type="button"
+        className={`${styles.btn} ${styles.btnDanger}`}
+        onClick={handleDelete}
+        disabled={deleting}
+        style={{ alignSelf: "flex-start" }}
+      >
+        {deleting ? "Deleting..." : "Delete user"}
+      </button>
     </div>
   );
 }

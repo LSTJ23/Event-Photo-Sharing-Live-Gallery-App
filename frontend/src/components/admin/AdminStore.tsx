@@ -35,7 +35,8 @@ interface AdminStore {
   createEvent: (form: EventForm) => Promise<void>;
   updateEvent: (id: string, form: EventForm) => Promise<void>;
   createOrganizer: (form: UserForm) => Promise<void>;
-  updateOrganizer: (id: string, form: UserForm) => void;
+  updateOrganizer: (id: string, form: UserForm) => Promise<void>;
+  deleteOrganizer: (id: string) => Promise<void>;
   resendInvite: (id: string) => void;
   closeOrganizerCreationModal: () => void;
   /** Past events: tuck away, bring back, or delete for good. */
@@ -148,11 +149,27 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           temporaryPassword: organizerData.temporaryPassword || ""
         });
       },
-      updateOrganizer: (id, form) => {
-        setOrganizers((all) =>
-          all.map((o) => (o.id === id ? { ...o, org: form.org.trim(), person: form.person.trim(), email: form.email.trim() } : o))
-        );
-        notify("Changes saved");
+      updateOrganizer: async (id, form) => {
+        try {
+          const updated = await adminApi.updateOrganizer(id, form);
+          setOrganizers((all) =>
+            all.map((o) => (o.id === id ? updated : o))
+          );
+          notify("Changes saved");
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "Could not save changes.");
+          throw error;
+        }
+      },
+      deleteOrganizer: async (id) => {
+        try {
+          await adminApi.deleteOrganizer(id);
+          setOrganizers((all) => all.filter((o) => o.id !== id));
+          notify("Organizer deleted");
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "Could not delete organizer.");
+          throw error;
+        }
       },
       resendInvite: (id) => {
         const o = getOrganizer(id);

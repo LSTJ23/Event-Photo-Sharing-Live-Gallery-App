@@ -237,6 +237,57 @@ export function createEventHandlers(supabase: SupabaseClient, auth: AuthService)
       
       const result = await auth.createOrganizerAccount(email, fullName, organizationName, user.id);
       res.status(201).json(result);
+    }),
+
+    updateOrganizer: handler(auth, "admin", async (req, res) => {
+      const id = req.params.id;
+      if (typeof id !== "string" || !uuidPattern.test(id)) throw new EventError(404, "Organizer not found.");
+      
+      const fullName = text(req.body?.fullName, "full name");
+      const organizationName = optionalText(req.body?.organizationName, "organization name");
+      
+      const { data, error } = await supabase.from("staff_users")
+        .update({ full_name: fullName, organization_name: organizationName })
+        .eq("id", id).eq("role", "organizer").select("id,full_name,organization_name,email,must_change_password")
+        .maybeSingle();
+      
+      if (error) throw error;
+      if (!data) throw new EventError(404, "Organizer not found.");
+      
+      res.json({
+        id: data.id, person: data.full_name, org: data.organization_name || data.full_name,
+        email: data.email, status: data.must_change_password ? "invited" : "active"
+      });
+    }),
+
+    deleteOrganizer: handler(auth, "admin", async (req, res, user) => {
+      const id = req.params.id;
+      if (typeof id !== "string" || !uuidPattern.test(id)) throw new EventError(404, "Organizer not found.");
+      
+      const { data: staffData, error: staffError } = await supabase.from("staff_users")
+        .select("id").eq("id", id).eq("role", "organizer").maybeSingle();
+      
+      if (staffError) throw staffError;
+      if (!staffData) throw new EventError(404, "Organizer not found.");
+      
+      const { error: updateError } = await supabase.from("staff_users")
+        .update({ is_active: false }).eq("id", id);
+      
+      if (updateError) throw updateError;
+      
+      try {
+        await supabase.from("audit_logs").insert({
+          staff_id: user.id,
+          action: "DELETE_ORGANIZER",
+          entity_type: "organizer",
+          entity_id: id,
+          metadata: {}
+        });
+      } catch (auditError) {
+        console.error("Failed to log audit event for organizer deletion:", auditError);
+      }
+      
+      res.status(204).end();
     })
   };
 }
