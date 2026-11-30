@@ -26,6 +26,7 @@ export function UserFormView({
   const [errors, setErrors] = useState<FormErrors<UserForm>>({});
   const [tried, setTried] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const isEditing = !!editingId;
 
   const field = (name: keyof UserForm, label: string, placeholder: string, type = "text") => (
     <div className={styles.field}>
@@ -81,7 +82,7 @@ export function UserFormView({
       <div className={styles.fields}>
         {field("org", "Organizer name", "e.g. DLSU CSO")}
         {field("person", "Person name", "e.g. Maria Santos")}
-        {field("email", "Email", "name@organization.com", "email")}
+        {!isEditing && field("email", "Email", "name@organization.com", "email")}
       </div>
       <div className={styles.formFoot}>
         <Link href={cancelHref} className={styles.btn} onClick={(e) => {
@@ -90,7 +91,7 @@ export function UserFormView({
           Cancel
         </Link>
         <button type="submit" className={styles.btnDark} disabled={submitting}>
-          {submitting ? "Creating..." : submitLabel}
+          {submitting ? (isEditing ? "Saving..." : "Creating...") : submitLabel}
         </button>
       </div>
     </form>
