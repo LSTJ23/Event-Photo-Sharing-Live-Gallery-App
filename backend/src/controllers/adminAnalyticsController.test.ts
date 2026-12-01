@@ -150,12 +150,15 @@ describe("GET /api/admin/analytics", () => {
   });
 
   it("returns a generic 500 when the database fails", async () => {
-    fetchMock.mockRejectedValue(new Error("database down secret"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    // An error response fails right away. A rejected fetch would make supabase-js retry for several seconds.
+    fetchMock.mockResolvedValue(Response.json({ message: "database down secret" }, { status: 400 }));
 
     const response = await request(app).get(url).set(token);
 
     expect(response.status).toBe(500);
     expect(response.body).toEqual({ error: "Analytics are temporarily unavailable." });
     expect(JSON.stringify(response.body)).not.toContain("secret");
+    log.mockRestore();
   });
 });
