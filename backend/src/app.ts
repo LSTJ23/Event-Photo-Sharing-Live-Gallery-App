@@ -53,6 +53,8 @@ export function createApp(
 
   if (services.supabase && services.auth) {
     const events = createEventHandlers(services.supabase, services.auth);
+    const analytics = createAnalyticsHandlers(services.supabase, services.auth);
+    app.get("/api/organizer/events/:slug/analytics", analytics.organizerEventAnalytics);
     app.post("/api/admin/events", events.createEvent);
     app.put("/api/admin/events/:id", events.updateEvent);
     app.patch("/api/admin/events/:id/archive", events.setArchived);
