@@ -12,8 +12,10 @@ import {
   type UserForm
 } from "@/lib/adminData";
 import * as adminApi from "@/lib/adminApi";
+import { PHOTOS_ARE_MOCK, removePhotos } from "@/lib/api";
+import { listReports, reviewReport, toAdminReport } from "@/lib/reportApi";
 
-// Organizer management and reports still use sample/in-memory data.
+// Sample data only in mock mode (NEXT_PUBLIC_USE_MOCK_API=true).
 
 export interface OrganizerCreationModal {
   person: string;
@@ -45,8 +47,9 @@ interface AdminStore {
   deleteEvent: (id: string) => Promise<void>;
   /** After an admin deletes a reported photo: its reports are marked Removed. */
   photoRemoved: (eventId: string, photoId: string) => void;
-  /** An admin keeps a reported photo: the report is closed. */
-  keepReport: (reportId: number) => void;
+  keepReport: (reportId: string) => Promise<void>;
+  /** Throws if the photo couldn't be deleted. */
+  deleteReportedPhoto: (reportId: string) => Promise<void>;
 }
 
 const Context = createContext<AdminStore | null>(null);
@@ -61,7 +64,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   const mockMode = process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
   const [events, setEvents] = useState<AdminEvent[]>(mockMode ? initialAdminEvents : []);
   const [organizers, setOrganizers] = useState<Organizer[]>(mockMode ? initialOrganizers : []);
-  const [reports, setReports] = useState(initialAdminReports);
+  const [reports, setReports] = useState<AdminReport[]>(mockMode ? initialAdminReports : []);
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(!mockMode);
   const [loadError, setLoadError] = useState("");
@@ -89,6 +92,19 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [mockMode]);
+
+  // loaded separately so a failure here doesn't break the dashboard
+  useEffect(() => {
+    if (mockMode) return;
+    let active = true;
+    listReports("admin")
+      .then((rows) => { if (active) setReports(rows.map((row) => toAdminReport(row))); })
+      .catch((error: unknown) => {
+        console.error("Could not load reported photos:", error);
+        if (active) notify("Couldn't load reported photos. Refresh to try again.");
+      });
+    return () => { active = false; };
+  }, [mockMode, notify]);
 
   const value = useMemo<AdminStore>(() => {
     const getOrganizer = (id: string) => organizers.find((o) => o.id === id);
@@ -210,9 +226,38 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           notify(error instanceof Error ? error.message : "Could not delete the event.");
         }
       },
-      keepReport: (reportId) => {
+      keepReport: async (reportId) => {
+        if (!mockMode) {
+          try {
+            await reviewReport("admin", reportId, "dismissed");
+          } catch (error) {
+            notify(error instanceof Error ? error.message : "Couldn't keep the photo. Try again.");
+            return;
+          }
+        }
         setReports((all) => all.map((r) => (r.id === reportId ? { ...r, state: "kept", decidedByAdmin: true, decidedAt: "Just now" } : r)));
         notify("Photo kept");
+      },
+      deleteReportedPhoto: async (reportId) => {
+        const report = reports.find((r) => r.id === reportId);
+        if (!report?.photoId) throw new Error("Report not found.");
+        const photoId = report.photoId;
+        if (!mockMode) {
+          // photo API isn't connected yet
+          if (PHOTOS_ARE_MOCK) throw new Error("Deleting photos isn't available yet.");
+          // resolve first, deleting the photo cascades to the report
+          await reviewReport("admin", reportId, "resolved");
+        }
+        try {
+          await removePhotos(report.eventId, [photoId]);
+        } catch (error) {
+          if (!mockMode) await reviewReport("admin", reportId, "pending").catch(() => undefined);
+          throw error;
+        }
+        setReports((all) =>
+          all.map((r) => (r.eventId === report.eventId && r.photoId === photoId ? { ...r, state: "removed", removedByAdmin: true, decidedAt: "Just now" } : r))
+        );
+        notify("Photo deleted");
       },
       photoRemoved: (eventId, photoId) => {
         setReports((all) =>

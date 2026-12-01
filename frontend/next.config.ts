@@ -6,7 +6,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/auth/:path*", destination: `${backend}/api/auth/:path*` },
       { source: "/api/admin/:path*", destination: `${backend}/api/admin/:path*` },
-      { source: "/api/organizer/:path*", destination: `${backend}/api/organizer/:path*` }
+      { source: "/api/organizer/:path*", destination: `${backend}/api/organizer/:path*` },
+      { source: "/api/events/:path*", destination: `${backend}/api/events/:path*` }
     ];
   }
 };

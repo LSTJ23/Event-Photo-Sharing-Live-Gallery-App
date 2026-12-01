@@ -38,7 +38,7 @@ export default function OrganizerGalleryPage() {
   // How many people reported the photo and are still waiting on a decision.
   const openCount = (photoId: string) => openReports(photoId).reduce((n, r) => n + r.entries.length, 0);
   const [hiding, setHiding] = useState(false);
-  const [confirmKeep, setConfirmKeep] = useState<number | null>(null);
+  const [confirmKeep, setConfirmKeep] = useState<string | null>(null);
   // Which photo is open in the popup (by id, so new photos arriving don't shift it).
   // Coming back from a report (?photo=<id>) reopens that photo.
   const [openId, setOpenId] = useState<string | null>(useSearchParams().get("photo"));

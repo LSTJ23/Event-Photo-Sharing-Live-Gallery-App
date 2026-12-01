@@ -2,8 +2,7 @@
 //
 // Admins create events and assign an event organizer (EO) to each one while
 // creating it; the organizer then gets an email invite to that event. Admins
-// also create and edit organizer accounts, and can see reported photos, but
-// only the event's organizer can keep or remove a reported photo.
+// also create and edit organizer accounts, and can review reported photos for any event.
 //
 // Event ids match the organizer and participant mock data, so the admin's
 // Gallery and QR buttons open the same event pages.
@@ -54,14 +53,16 @@ export interface Organizer {
 }
 
 export interface ReportEntry {
-  /** Who reported it (participants can stay anonymous). */
+  /** always "Anonymous" */
   by: string;
   reason: string;
+  /** optional, required for Other */
+  details?: string;
   time: string;
 }
 
 export interface AdminReport {
-  id: number;
+  id: string;
   eventId: string;
   /** The reported photo (matches the photo ids the API returns). */
   photoId?: string;
@@ -176,7 +177,7 @@ export const initialOrganizers: Organizer[] = [
 ];
 
 export const initialAdminReports: AdminReport[] = sampleReports.map((r, i) => ({
-  id: i + 1,
+  id: String(i + 1),
   eventId: r.eventId,
   photoId: r.photoId,
   reason: mainReason(r.entries),
@@ -338,7 +339,7 @@ export function needsAttention(events: AdminEvent[], organizers: Organizer[], re
         kind: "reports",
         id: e.id,
         title: `${waiting.length} reported photo${waiting.length === 1 ? "" : "s"} in ${e.name} waiting for ${orgName(e.organizerId)}`,
-        detail: "Only the organizer can keep or remove them. You can remind them."
+        detail: "Review them in Report Logs, or remind the organizer."
       });
   }
   for (const e of events) {
