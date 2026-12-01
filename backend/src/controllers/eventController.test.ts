@@ -241,12 +241,38 @@ describe("admin event creation", () => {
 
   it.each([
     { name: "" }, { organizerId: "not-a-uuid" }, { capacity: 0 }, { capacity: true },
+    { capacity: -15 }, { capacity: "a" }, { capacity: 1.5 }, { capacity: null }, { venue: "" }, { startAt: "" },
+    { startAt: "tomorrow" }, { startAt: undefined }, { organizerId: "" },
     { startAt: "2027-02-30T10:00:00.000Z" }, { startAt: "2027-01-01T25:00:00.000Z" },
     { endAt: "2027-01-01T10:00:00.000Z" }, { hashtag: "bad tag" }
   ])("rejects invalid input %j before database access", async (invalid) => {
     const response = await request(app).post("/api/admin/events").set("Authorization", "Bearer token").send({ ...input, ...invalid });
     expect(response.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("24.15 gives a future event the status \"upcoming\"", async () => {
+    const start = new Date(Date.now() + 7 * 86400000);
+    const end = new Date(start.getTime() + 3600000);
+    const response = await request(app).post("/api/admin/events").set("Authorization", "Bearer token")
+      .send({ ...input, startAt: start.toISOString(), endAt: end.toISOString() });
+    expect(response.status).toBe(201);
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body)).status).toBe("upcoming");
+  });
+
+  it("24.15 gives an event that has already ended the status \"ended\"", async () => {
+    const response = await request(app).post("/api/admin/events").set("Authorization", "Bearer token")
+      .send({ ...input, startAt: "2020-01-01T10:00:00.000Z", endAt: "2020-01-01T11:00:00.000Z" });
+    expect(response.status).toBe(201);
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body)).status).toBe("ended");
+  });
+
+  it("24.9 saves the capacity that was entered", async () => {
+    await request(app).post("/api/admin/events").set("Authorization", "Bearer token").send({ ...input, capacity: 3 });
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body)).photo_capacity).toBe(3);
   });
 
   it("rejects a missing or inactive organizer", async () => {
@@ -375,5 +401,83 @@ describe("admin organizer creation", () => {
       fullName: "John",
     });
     expect(response.body.mustChangePassword).toBe(true);
+  });
+});
+
+describe("26.5 / 26.6 - an edit reaches the organizers' dashboards", () => {
+  const orgA = organizerId;
+  const orgB = "33333333-3333-4333-8333-333333333333";
+  const token = { Authorization: "Bearer token" };
+  let rows: typeof saved[];
+
+  // A tiny in-memory stand-in for the events table: PATCH changes the stored row,
+  // and GET returns only the rows that match the organizer_id filter.
+  beforeEach(() => {
+    rows = [{ ...saved, organizer_id: orgA }];
+    fetchMock.mockImplementation(async (url, init) => {
+      const u = new URL(String(url));
+      const path = u.pathname;
+      if (path.endsWith("/staff_users")) return Response.json({ id: u.searchParams.get("id")?.replace("eq.", "") });
+      if (path.endsWith("/event_stats")) {
+        return String(u.searchParams.get("event_id")).startsWith("in.")
+          ? Response.json([{ event_id: eventId, participant_count: 2, photo_count: 3 }])
+          : Response.json({ participant_count: 2, photo_count: 3 });
+      }
+      if (path.endsWith("/events") && init?.method === "PATCH") {
+        const change = JSON.parse(String(init.body));
+        rows = rows.map((row) => ({ ...row, ...change }));
+        return Response.json(rows[0]);
+      }
+      if (path.endsWith("/events")) {
+        const owner = u.searchParams.get("organizer_id")?.replace("eq.", "");
+        return Response.json(rows.filter((row) => !owner || row.organizer_id === owner));
+      }
+      throw new Error(`Unexpected request: ${init?.method} ${path}`);
+    });
+  });
+
+  const asAdmin = () => vi.mocked(auth.currentUser).mockResolvedValue(admin);
+  const asOrganizer = (id: string) => vi.mocked(auth.currentUser).mockResolvedValue({ ...admin, id, role: "organizer" as const });
+  const dashboard = async (id: string) => {
+    asOrganizer(id);
+    return (await request(app).get("/api/organizer/events").set(token)).body as { id: string; name: string; location: string }[];
+  };
+
+  it("26.5 moves the event from organizer A's dashboard to organizer B's", async () => {
+    expect((await dashboard(orgA)).map((e) => e.id)).toEqual([eventId]);
+    expect(await dashboard(orgB)).toEqual([]);
+
+    asAdmin();
+    const response = await request(app).put(`/api/admin/events/${eventId}`).set(token).send({ ...input, organizerId: orgB });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: eventId, organizer_id: orgB });
+
+    expect(await dashboard(orgA)).toEqual([]);
+    expect((await dashboard(orgB)).map((e) => e.id)).toEqual([eventId]);
+  });
+
+  it("26.5 refuses to give the event to an organizer who is missing or inactive", async () => {
+    asAdmin();
+    fetchMock.mockImplementation(async (url) => new URL(String(url)).pathname.endsWith("/staff_users")
+      ? Response.json(null) : Response.json({}));
+    const response = await request(app).put(`/api/admin/events/${eventId}`).set(token).send({ ...input, organizerId: orgB });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("Choose an active organizer.");
+  });
+
+  it("26.6 shows the assigned organizer the new name, venue and times", async () => {
+    asAdmin();
+    const change = { name: "Renamed Event", venue: "New Venue", startAt: "2027-03-01T09:00:00.000Z", endAt: "2027-03-01T12:00:00.000Z" };
+    expect((await request(app).put(`/api/admin/events/${eventId}`).set(token).send({ ...input, ...change })).status).toBe(200);
+
+    const [shown] = await dashboard(orgA);
+    expect(shown).toMatchObject({ id: eventId, name: "Renamed Event", location: "New Venue", start_at: change.startAt, end_at: change.endAt });
+  });
+
+  it("26.8 keeps the share link when the event is edited", async () => {
+    asAdmin();
+    const response = await request(app).put(`/api/admin/events/${eventId}`).set(token).send({ ...input, name: "Renamed Event" });
+    expect(response.body.share_slug).toBe("public-link");
+    expect(response.body.id).toBe(eventId);
   });
 });
