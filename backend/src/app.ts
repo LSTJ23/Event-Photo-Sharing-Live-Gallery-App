@@ -3,6 +3,7 @@ import { createAuthHandlers, type AuthService } from "./controllers/authControll
 import { createEventHandlers } from "./controllers/eventController.js";
 import { checkSupabaseDatabase } from "./supabase.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminAnalyticsHandlers } from "./controllers/adminAnalyticsController.js";
 
 export interface Database {
   query(sql: string): Promise<unknown>;
@@ -52,6 +53,8 @@ export function createApp(
 
   if (services.supabase && services.auth) {
     const events = createEventHandlers(services.supabase, services.auth);
+    const adminAnalytics = createAdminAnalyticsHandlers(services.supabase, services.auth);
+    app.get("/api/admin/analytics", adminAnalytics.adminAnalytics);
     app.post("/api/admin/events", events.createEvent);
     app.put("/api/admin/events/:id", events.updateEvent);
     app.patch("/api/admin/events/:id/archive", events.setArchived);
