@@ -3,6 +3,7 @@ import { createAuthHandlers, type AuthService } from "./controllers/authControll
 import { createEventHandlers } from "./controllers/eventController.js";
 import { checkSupabaseDatabase } from "./supabase.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAnalyticsHandlers } from "./controllers/analyticsController.js";
 
 export interface Database {
   query(sql: string): Promise<unknown>;
