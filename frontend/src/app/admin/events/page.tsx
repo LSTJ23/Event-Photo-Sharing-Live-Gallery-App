@@ -49,11 +49,6 @@ export default function ManageEventsPage() {
       <PageHeader
         title="Manage Events"
         back={from}
-        action={
-          <Link href={withFrom("/admin/events/create", here)} className={styles.btnDark}>
-            + Create event
-          </Link>
-        }
       />
       {loading && <p role="status">Loading events...</p>}
       {loadError && <p className={styles.error} role="alert">{loadError}</p>}
@@ -84,7 +79,7 @@ export default function ManageEventsPage() {
               ? "No past events yet. Events show up here once they end."
               : tab === "archived"
                 ? "No archived events."
-                : "No current events. Create one to get started."}
+                : <>No current events. <Link href={withFrom("/admin/events/create", here)}>Create an event</Link></>}
         </p>
       ) : (
         <div className={styles.grid} role="tabpanel">
@@ -115,8 +110,7 @@ export default function ManageEventsPage() {
                   <span className={styles.itemMeta}>
                     {formatWhen(e.date, e.time, e.endDate, e.endTime)}
                     <br />
-                    {e.venue}
-                    {e.hashtag && ` · #${e.hashtag}`}
+                    {[e.venue, e.hashtag && `#${e.hashtag}`].filter(Boolean).join(" · ")}
                     <br />
                     {org ? `${org.org} · ` : ""}
                     {e.photoCount} / {e.capacity} photos

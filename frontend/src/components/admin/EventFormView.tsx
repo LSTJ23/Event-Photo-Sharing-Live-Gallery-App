@@ -42,14 +42,14 @@ export function EventFormView({
   };
   const set = (name: keyof EventForm, value: string) => setMany({ [name]: value });
 
-  const text = (name: keyof EventForm, label: string, placeholder: string, extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
+  const text = (name: keyof EventForm, label: string, placeholder: string, extra?: React.InputHTMLAttributes<HTMLInputElement>, optional = false) => (
     <div className={styles.field}>
       <label className={styles.label} htmlFor={`f-${name}`}>
-        {label} <span className={styles.required} aria-hidden="true">*</span>
+        {label} {optional ? <span className={styles.hint}>(optional)</span> : <span className={styles.required} aria-hidden="true">*</span>}
       </label>
       <input
         id={`f-${name}`}
-        required
+        required={!optional}
         className={styles.input}
         value={form[name]}
         placeholder={placeholder}
@@ -94,7 +94,6 @@ export function EventFormView({
       <div className={styles.formLayout}>
         <div className={styles.fields}>
           {text("name", "Event name", "e.g. Org Week 2026")}
-          {text("venue", "Event venue", "e.g. Henry Sy Hall, DLSU")}
 
           <div className={styles.field}>
             <label className={styles.label} htmlFor="f-organizerId">
@@ -110,9 +109,9 @@ export function EventFormView({
               onChange={(e) => set("organizerId", e.target.value)}
             >
               <option value="">Choose an organizer</option>
-              {organizers.filter((o) => o.status === "active").map((o) => (
+              {organizers.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.org} ({o.person})
+                  {o.org}
                 </option>
               ))}
             </select>
@@ -122,6 +121,8 @@ export function EventFormView({
               </p>
             )}
           </div>
+
+          {text("venue", "Event venue", "e.g. Henry Sy Hall, DLSU", undefined, true)}
 
           <div className={styles.twoCols}>
             <div className={styles.field}>
