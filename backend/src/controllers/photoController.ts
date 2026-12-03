@@ -294,9 +294,19 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
    * DELETE /events/:eventId/photos/:photoId
    * Remove a photo from the gallery (admin only).
    */
+  // Only admins, or the organizer who owns the event, may moderate photos.
+  const requireModerator = async (user: AuthUser, eventId: string) => {
+    if (user.role === "admin") return;
+    if (user.role === "organizer") {
+      const { data, error } = await supabase.from("events").select("organizer_id").eq("id", eventId).maybeSingle();
+      if (error) throw error;
+      if (data?.organizer_id === user.id) return;
+    }
+    throw new PhotoError(403, "Only the event organizer or an admin can do this.");
+  };
+
   const deletePhoto = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
-    // For now, we'll allow this, but in a full implementation this should
-    // check if the user is an admin or organizer for this event
+    await requireModerator(user, eventId);
     const photoId = uuidPattern(req.params.photoId);
 
     const { data: photo, error: photoError } = await supabase
@@ -338,6 +348,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
    * Hide or show a photo (admin only).
    */
   const setPhotoHidden = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
+    await requireModerator(user, eventId);
     const photoId = uuidPattern(req.params.photoId);
     const hidden = req.body?.hidden;
 
