@@ -375,10 +375,47 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
     res.status(204).end();
   });
 
+  /**
+   * GET /events/:eventId
+   * Get basic event information (public endpoint).
+   * Accepts either the event UUID or share_slug.
+   */
+  const getEvent = async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const eventId = await resolveEventId(req.params.eventId);
+      const { data: event, error } = await supabase
+        .from("events")
+        .select("id, name, start_at, location, share_link_active")
+        .eq("id", eventId)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!event) throw new PhotoError(404, "Event not found.");
+
+      const eventDate = new Date(event.start_at).toISOString().split("T")[0];
+      res.json({
+        id: event.id,
+        name: event.name,
+        date: eventDate,
+        location: event.location || undefined,
+        shareLinkActive: event.share_link_active
+      });
+    } catch (error) {
+      if (error instanceof PhotoError) {
+        res.status(error.status).json({ error: error.message });
+      } else {
+        console.error("Get event request failed:", error);
+        res.status(500).json({ error: "Event service is temporarily unavailable." });
+      }
+    }
+  };
+
   return {
     uploadPhoto,
     listPhotos,
     deletePhoto,
-    setPhotoHidden
+    setPhotoHidden,
+    getEvent
   };
 }
