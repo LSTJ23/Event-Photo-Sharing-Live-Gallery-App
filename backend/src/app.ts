@@ -1,4 +1,5 @@
 import express from "express";
+import cors from "cors";
 import multer from "multer";
 import { createAuthHandlers, type AuthService } from "./controllers/authController.js";
 import { createEventHandlers } from "./controllers/eventController.js";
@@ -21,6 +22,9 @@ export function createApp(
   services: AppServices = {}
 ) {
   const app = express();
+
+  // Enable CORS for all routes
+  app.use(cors());
 
   app.use(express.json());
 
