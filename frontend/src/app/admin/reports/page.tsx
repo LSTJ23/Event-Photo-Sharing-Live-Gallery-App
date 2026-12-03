@@ -13,6 +13,7 @@ import { reportStats, type AdminReport } from "@/lib/adminData";
 /**
  * Report logs: how many reported photos are waiting, kept or removed, and the
  * reported photos themselves (Waiting first). Click one for the details.
+ * Admins can also keep or delete reported photos.
  * Open one to hide, keep or delete it.
  */
 type Filter = "waiting" | "kept" | "removed" | "all";

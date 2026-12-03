@@ -3,9 +3,11 @@
 // photos in lib/mockApi.ts; reasons come from REPORT_REASONS.
 
 export interface SampleReportEntry {
-  /** Who reported it (participants can stay anonymous). */
+  /** always "Anonymous" */
   by: string;
   reason: string;
+  /** optional, required for Other */
+  details?: string;
   time: string;
 }
 
@@ -35,9 +37,9 @@ export const sampleReports: SampleReport[] = [
     state: "waiting",
     shadeIndex: 7,
     entries: [
-      { by: "Participant 12", reason: "Inappropriate content", time: "35 min ago" },
+      { by: "Anonymous", reason: "Inappropriate content", time: "35 min ago" },
       { by: "Anonymous", reason: "Inappropriate content", time: "1 h ago" },
-      { by: "Participant 4", reason: "Spam", time: "2 h ago" }
+      { by: "Anonymous", reason: "Spam", time: "2 h ago" }
     ]
   },
   {
@@ -48,7 +50,7 @@ export const sampleReports: SampleReport[] = [
     state: "waiting",
     shadeIndex: 23,
     entries: [
-      { by: "Participant 9", reason: "Not from this event", time: "40 min ago" },
+      { by: "Anonymous", reason: "Not from this event", time: "40 min ago" },
       { by: "Anonymous", reason: "Not from this event", time: "1 h ago" }
     ]
   },
@@ -59,7 +61,7 @@ export const sampleReports: SampleReport[] = [
     time: "25 min ago",
     state: "waiting",
     shadeIndex: 31,
-    entries: [{ by: "Bea Cruz", reason: "I'm in it and want it removed", time: "25 min ago" }]
+    entries: [{ by: "Anonymous", reason: "I'm in it and want it removed", time: "25 min ago" }]
   },
   {
     eventId: "dlsu-cso-event",

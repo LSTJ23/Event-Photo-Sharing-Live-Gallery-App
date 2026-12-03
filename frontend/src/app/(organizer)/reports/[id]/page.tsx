@@ -11,7 +11,7 @@ import { RemovePhotosModal } from "@/components/RemovePhotosModal";
 import { HiddenBadge } from "@/components/ReportMarkers";
 import { useReportPhotos } from "@/components/useReportPhotos";
 import styles from "@/components/organizer.module.css";
-import { removePhotos, setPhotoHidden } from "@/lib/api";
+import { setPhotoHidden } from "@/lib/api";
 
 /**
  * One reported photo: the photo, who reported it and why, and what to do with
@@ -20,7 +20,7 @@ import { removePhotos, setPhotoHidden } from "@/lib/api";
  */
 export default function ReportPage() {
   const { id } = useParams<{ id: string }>();
-  const { getReport, getEvent, keepReport, photoDeleted, notify } = useOrganizerStore();
+  const { getReport, getEvent, keepReport, deleteReportedPhoto, notify } = useOrganizerStore();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingKeep, setConfirmingKeep] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -68,9 +68,8 @@ export default function ReportPage() {
     setBusy(true);
     setDeleteFailed(false);
     try {
-      await removePhotos(report.eventId, [report.galleryPhotoId]);
+      await deleteReportedPhoto(report.id);
       setConfirmingDelete(false);
-      photoDeleted(report.eventId, report.galleryPhotoId);
     } catch {
       setDeleteFailed(true);
     } finally {
@@ -135,7 +134,10 @@ export default function ReportPage() {
               {report.entries.map((e, i) => (
                 <li key={i}>
                   <span>{e.by}</span>
-                  <span className={styles.muted}>{e.reason}</span>
+                  <span className={styles.muted}>
+                    {e.reason}
+                    {e.details && <> · &ldquo;{e.details}&rdquo;</>}
+                  </span>
                   <span className={styles.muted}>{e.time}</span>
                 </li>
               ))}

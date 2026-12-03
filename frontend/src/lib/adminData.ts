@@ -56,14 +56,16 @@ export interface Organizer {
 }
 
 export interface ReportEntry {
-  /** Who reported it (participants can stay anonymous). */
+  /** always "Anonymous" */
   by: string;
   reason: string;
+  /** optional, required for Other */
+  details?: string;
   time: string;
 }
 
 export interface AdminReport {
-  id: number;
+  id: string;
   eventId: string;
   /** The reported photo (matches the photo ids the API returns). */
   photoId?: string;
@@ -178,7 +180,7 @@ export const initialOrganizers: Organizer[] = [
 ];
 
 export const initialAdminReports: AdminReport[] = sampleReports.map((r, i) => ({
-  id: i + 1,
+  id: String(i + 1),
   eventId: r.eventId,
   photoId: r.photoId,
   reason: mainReason(r.entries),

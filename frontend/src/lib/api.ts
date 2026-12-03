@@ -12,8 +12,7 @@
 //   POST /events/:eventId/photos   multipart fields "photo" (the image) and
 //                                  "anonymous" ("true" | "false") → Photo (201)
 //
-//   POST /events/:eventId/photos/:photoId/reports   JSON { reason, details? } → 201
-//                                  (any participant; the event's organizer reviews it)
+//   Reports: see lib/reportApi.ts
 //   DELETE /events/:eventId/photos/:photoId                  → 204 (admins only)
 //   PATCH  /events/:eventId/photos/:photoId   JSON { hidden } → 204 (admins only)
 //                                  hides the photo from guests, or shows it again
@@ -22,11 +21,15 @@
 // return sharedBy as "Anonymous" when anonymous is "true", so a hidden name
 // never reaches other participants.
 import * as mock from "./mockApi";
+import { submitPhotoReport } from "./reportApi";
 import type { EventInfo, Photo } from "./types";
 import { getSupabase } from "./supabase";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 const USE_MOCK_API = !API_URL || process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
+
+// true until the real photo API is hooked up
+export const PHOTOS_ARE_MOCK = USE_MOCK_API;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!API_URL) {
@@ -114,12 +117,7 @@ export interface ReportInput {
 /** A participant reports a photo; it goes to the event organizer's Reported photos. */
 export async function reportPhoto(eventId: string, photoId: string, report: ReportInput): Promise<void> {
   if (USE_MOCK_API) return mock.reportPhoto(eventId, photoId, report);
-  const response = await fetch(`${API_URL}/events/${encodeURIComponent(eventId)}/photos/${encodeURIComponent(photoId)}/reports`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(report)
-  });
-  if (!response.ok) throw new Error(`Reporting photo ${photoId} failed with status ${response.status}`);
+  return submitPhotoReport(eventId, photoId, report);
 }
 
 /** Admins only: hides a photo from guests (or shows it again). The organizer still sees it and can delete it. */

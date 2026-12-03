@@ -33,7 +33,7 @@ export type ReportState = "open" | "kept" | "deleted";
 
 /** One reported photo and every report on it (each report is one person). */
 export interface PhotoReport {
-  id: number;
+  id: string;
   eventId: string;
   /** The reported photo in the event gallery (matches the photo ids the API returns). */
   galleryPhotoId: string;
@@ -108,7 +108,7 @@ export const initialEvents: OrganizerEvent[] = [
 ];
 
 export const initialReports: PhotoReport[] = sampleReports.map((r, i) => ({
-  id: i + 1,
+  id: String(i + 1),
   eventId: r.eventId,
   galleryPhotoId: r.photoId,
   reason: mainReason(r.entries),
