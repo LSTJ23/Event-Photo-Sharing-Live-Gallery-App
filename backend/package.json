@@ -6,7 +6,10 @@
     "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "lint": "eslint src",
     "test": "vitest run",
-    "build": "tsc --project tsconfig.json"
+    "build": "tsc --project tsconfig.json",
+    "seed": "node --env-file=.env scripts/seed.mjs",
+    "seed:photos": "node --env-file=.env scripts/seed.mjs photos",
+    "seed:clean": "node --env-file=.env scripts/seed.mjs clean"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
