@@ -82,7 +82,7 @@ export default function OrganizerGalleryPage() {
     }
   };
   const count = photos.status === "ready" ? photos.photos.length : null;
-  const link = shareLinkFor(origin, event.id);
+  const link = shareLinkFor(origin, event.shareSlug || event.id);
   const galleryHref = `/events/${event.id}/gallery`;
 
   return (
@@ -182,7 +182,7 @@ export default function OrganizerGalleryPage() {
       {confirmDelete && (
         <RemovePhotosModal count={1} removing={deleting} failed={deleteFailed} onConfirm={deleteOpenPhoto} onClose={() => setConfirmDelete(false)} />
       )}
-      {sharing && <ShareLinkModal link={link} eventId={event.id} onClose={() => setSharing(false)} />}
+      {sharing && <ShareLinkModal link={link} eventId={event.shareSlug || event.id} onClose={() => setSharing(false)} />}
     </>
   );
 }
