@@ -80,7 +80,10 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
       .eq("id", eventId)
       .maybeSingle();
 
-    if (eventError) throw eventError;
+    if (eventError) {
+      console.error("Error fetching event:", eventError);
+      throw eventError;
+    }
     if (!event) throw new PhotoError(404, "Event not found.");
     if (event.status !== "ongoing") throw new PhotoError(403, "Event is not currently accepting photos.");
 
@@ -93,9 +96,13 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
       .eq("email", user.email)
       .maybeSingle();
 
-    if (participantError) throw participantError;
+    if (participantError) {
+      console.error("Error fetching participant:", participantError);
+      throw participantError;
+    }
 
     if (!participant) {
+      console.error("Participant not found for email:", user.email, "event:", eventId);
       throw new PhotoError(403, "You must be registered for this event to upload photos.");
     }
 
@@ -114,7 +121,10 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
         upsert: false
       });
 
-    if (uploadError) throw uploadError;
+    if (uploadError) {
+      console.error("Error uploading to storage:", uploadError);
+      throw uploadError;
+    }
 
     // Get image metadata
     const metadata = await getImageMetadata(buffer);
@@ -137,6 +147,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
       .single();
 
     if (photoError) {
+      console.error("Error creating photo record:", photoError);
       // Try to clean up the uploaded file if DB insert fails
       try {
         await supabase.storage.from("event-photos").remove([storagePath]);

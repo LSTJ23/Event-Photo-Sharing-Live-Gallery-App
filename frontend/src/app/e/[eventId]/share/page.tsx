@@ -30,7 +30,8 @@ export default function SharePage() {
       await uploadPhoto(event.id, draft.blob, { anonymous }, userName);
       clearDraft();
       setState("shared");
-    } catch {
+    } catch (error) {
+      console.error("Photo upload failed:", error);
       setState("failed");
     }
   };
