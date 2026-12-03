@@ -251,6 +251,14 @@ describe("admin event creation", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("rejects events starting in the past", async () => {
+    const response = await request(app).post("/api/admin/events").set("Authorization", "Bearer token")
+      .send({ ...input, startAt: "2020-01-01T10:00:00.000Z", endAt: "2020-01-01T11:00:00.000Z" });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toMatch(/cannot start in the past/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("24.15 gives a future event the status \"upcoming\"", async () => {
     const start = new Date(Date.now() + 7 * 86400000);
     const end = new Date(start.getTime() + 3600000);
@@ -259,14 +267,6 @@ describe("admin event creation", () => {
     expect(response.status).toBe(201);
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body)).status).toBe("upcoming");
-  });
-
-  it("24.15 gives an event that has already ended the status \"ended\"", async () => {
-    const response = await request(app).post("/api/admin/events").set("Authorization", "Bearer token")
-      .send({ ...input, startAt: "2020-01-01T10:00:00.000Z", endAt: "2020-01-01T11:00:00.000Z" });
-    expect(response.status).toBe(201);
-    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
-    expect(JSON.parse(String(post?.[1]?.body)).status).toBe("ended");
   });
 
   it("24.9 saves the capacity that was entered", async () => {
