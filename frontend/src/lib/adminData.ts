@@ -346,8 +346,8 @@ export function needsAttention(events: AdminEvent[], organizers: Organizer[], re
       items.push({
         kind: "reports",
         id: e.id,
-        title: `${waiting.length} reported photo${waiting.length === 1 ? "" : "s"} in ${e.name} waiting for ${orgName(e.organizerId)}`,
-        detail: "Review them in Report Logs, or remind the organizer."
+        title: `${waiting.length} reported photo${waiting.length === 1 ? "" : "s"} in ${e.name} waiting for review`,
+        detail: `You or ${orgName(e.organizerId)} can hide, keep or delete them.`
       });
   }
   for (const e of events) {
