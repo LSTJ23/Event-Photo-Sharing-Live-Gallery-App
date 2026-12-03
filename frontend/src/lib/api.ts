@@ -33,10 +33,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     throw new Error(`Request to ${path} failed with status ${response.status}`);
   }
-  return (await response.json()) as T;
+  const json: unknown = await response.json();
+  return json as T;
 }
 
-async function getAuthHeader(): Promise<{ Authorization: string } | {}> {
+async function getAuthHeader(): Promise<Record<string, string>> {
   try {
     const { data, error } = await getSupabase().auth.getSession();
     if (error || !data.session?.access_token) return {};
