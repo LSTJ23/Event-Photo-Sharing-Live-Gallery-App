@@ -19,6 +19,7 @@ export function EventFormView({
   submitLabel,
   cancelHref,
   minCapacity = 1,
+  isCreating = true,
   onSubmit
 }: {
   initial: EventForm;
@@ -26,6 +27,8 @@ export function EventFormView({
   cancelHref: string;
   /** Photos already shared; the limit can't go below this. */
   minCapacity?: number;
+  /** Whether this is a new event (true) or editing an existing event (false). */
+  isCreating?: boolean;
   onSubmit: (form: EventForm) => void | Promise<void>;
 }) {
   const { organizers, loading, loadError } = useAdminStore();
@@ -38,7 +41,7 @@ export function EventFormView({
   const setMany = (change: Partial<EventForm>) => {
     const next = { ...form, ...change };
     setForm(next);
-    if (tried) setErrors(eventFormErrors(next, minCapacity));
+    if (tried) setErrors(eventFormErrors(next, minCapacity, isCreating));
   };
   const set = (name: keyof EventForm, value: string) => setMany({ [name]: value });
 
@@ -73,7 +76,7 @@ export function EventFormView({
       onSubmit={async (e) => {
         e.preventDefault();
         if (submitting || loading || loadError) return;
-        const found = eventFormErrors(form, minCapacity);
+        const found = eventFormErrors(form, minCapacity, isCreating);
         setErrors(found);
         setTried(true);
         if (Object.keys(found).length > 0) {
