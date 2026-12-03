@@ -156,9 +156,32 @@ project or an existing shared database. Apply `supabase/schema.test.setup.sql`,
 then `supabase/migrations/20261122150000_initial_schema.sql`, then
 `supabase/schema.test.sql`, `supabase/guest-attendance.setup.sql`,
 `supabase/migrations/20261128120000_unverified_participant_attendance.sql`, and
-`supabase/guest-attendance.test.sql` using `psql` with `-v ON_ERROR_STOP=1 -f <file>`.
+`supabase/guest-attendance.test.sql`, then
+`supabase/migrations/20261201120000_report_reason_not_from_event.sql`,
+`supabase/migrations/20261201120100_photo_report_functions.sql`, and
+`supabase/photo-reports.test.sql` using `psql` with `-v ON_ERROR_STOP=1 -f <file>`.
 The first file creates minimal local Auth and Storage stubs and database roles;
 the last rolls back its test data. These stubs do not test the `pg_cron` job.
+
+### Photo reports
+
+Participants report a photo from its single-photo page
+(`POST /api/events/:slug/photos/:photoId/reports`), choosing one of the fixed
+reasons; `other` needs a short description. Each participant can report a photo
+once. The event's organizer (`/api/organizer/reports`) and site admins
+(`/api/admin/reports`, every event) list reports and set their status with
+`PATCH .../reports/:id` and `{ "status": "dismissed" | "resolved" | "pending" }`:
+dismissed keeps the photo, resolved means it was deleted, and pending reopens it.
+A new report on a kept photo reopens it. Reviews are written to `audit_logs`.
+Reporters are always anonymous to staff.
+
+The logic lives in database functions (`submit_photo_report`,
+`list_photo_reports`, `review_photo_report`) that only `service_role` can call.
+Deleting a reported photo uses the same photo deletion as the event gallery
+(`removePhotos` in `frontend/src/lib/api.ts`). Deleting a photo permanently also
+deletes its report, so the dashboard resolves the report first and reopens it if
+the deletion fails. Until the photo API is connected (`NEXT_PUBLIC_API_URL`
+set and mock mode off), the dashboards refuse to delete reported photos.
 
 ## Checks
 
@@ -216,7 +239,7 @@ The organizer pages have a sidebar like the admin's (a menu on phones and tablet
 | `/reports` and `/reports/<id>` | Reported photos, and one report with Delete photo / Keep photo |
 | `/login` | Redirects to `/portal` |
 
-Admin dashboard (phone and desktop), in `frontend/src/app/admin`, with a sidebar (a menu on phones). Admins create events and choose the event organizer for each one (the organizer gets an email invite), and create and edit organizer accounts. They can see reported photos, but only the event's organizer can keep or remove them.
+Admin dashboard (phone and desktop), in `frontend/src/app/admin`, with a sidebar (a menu on phones). Admins create events and choose the event organizer for each one (the organizer gets an email invite), and create and edit organizer accounts. Admins can review reported photos for every event, and keep or delete them, just like each event's organizer can for their own events.
 
 Admin pages opened from another page carry `?from=<that page>`, so Back, Cancel and Save return there (from the dashboard, back to the dashboard). Opened from the sidebar, they return to their usual list.
 
@@ -230,7 +253,7 @@ Admin pages opened from another page carry `?from=<that page>`, so Back, Cancel 
 | `/admin/users` | Manage Users: search, and Edit on each organizer |
 | `/admin/users/create` | Create User: organizer name, person name, email |
 | `/admin/users/<id>/edit` | Edit User |
-| `/admin/reports` | Report Logs: totals and reported photos (view-only). Click a photo for details in a popup |
+| `/admin/reports` | Report Logs: totals and reported photos. Click a photo for details in a popup, with Keep and Delete |
 | `/admin/analytics` | Analytics: totals (events, participants, pictures), top events by participants and by pictures, and a per-event table of participants and pictures uploaded, sorted by date, most participants or most pictures |
 
 Until the API exists, the admin pages use sample data from `frontend/src/lib/adminData.ts`, kept in memory by `frontend/src/components/admin/AdminStore.tsx` (each action there is marked for the backend).

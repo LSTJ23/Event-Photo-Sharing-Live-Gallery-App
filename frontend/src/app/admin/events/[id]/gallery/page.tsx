@@ -50,7 +50,7 @@ export default function AdminGalleryPage() {
   // Reports opened from the photo popup's "Review".
   const [reviewing, setReviewing] = useState<AdminReport[] | null>(null);
   const [hiding, setHiding] = useState(false);
-  const [confirmKeep, setConfirmKeep] = useState<number[] | null>(null);
+  const [confirmKeep, setConfirmKeep] = useState<string[] | null>(null);
   const event = getEvent(id);
   const back = useBackTo("/admin/events");
   const here = useHere();

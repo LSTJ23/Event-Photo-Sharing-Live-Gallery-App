@@ -8,6 +8,8 @@ import {
   type PhotoReport
 } from "@/lib/organizerData";
 import { deleteOrganizerEvent, listOrganizerEvents, setOrganizerEventArchived } from "@/lib/organizerApi";
+import { PHOTOS_ARE_MOCK, removePhotos } from "@/lib/api";
+import { listReports, reviewReport, toPhotoReport } from "@/lib/reportApi";
 import styles from "@/components/organizer.module.css";
 
 interface OrganizerStore {
@@ -22,10 +24,12 @@ interface OrganizerStore {
   /** Open reports, for one event or all of them. */
   pendingCount: (eventId?: string) => number;
   unreadCount: number;
-  markRead: (reportId: number) => void;
+  markRead: (reportId: string) => void;
   /** After a photo is deleted from the gallery: its reports are marked Deleted. */
   photoDeleted: (eventId: string, galleryPhotoId: string) => void;
-  keepReport: (reportId: number) => void;
+  keepReport: (reportId: string) => Promise<void>;
+  /** Throws if the photo couldn't be deleted. */
+  deleteReportedPhoto: (reportId: string) => Promise<void>;
   /** Past events: tuck away, bring back, or delete for good. */
   archiveEvent: (eventId: string) => void;
   restoreEvent: (eventId: string) => void;
@@ -76,8 +80,21 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
     return () => { active = false; };
   }, [mockMode]);
 
+  // loaded separately so a failure here doesn't break the dashboard
+  useEffect(() => {
+    if (mockMode) return;
+    let active = true;
+    listReports("organizer")
+      .then((rows) => { if (active) setReports(rows.map((row) => toPhotoReport(row))); })
+      .catch((error: unknown) => {
+        console.error("Could not load reported photos:", error);
+        if (active) notify("Couldn't load reported photos. Refresh to try again.");
+      });
+    return () => { active = false; };
+  }, [mockMode, notify]);
+
   const markRead = useCallback(
-    (reportId: number) =>
+    (reportId: string) =>
       setReports((all) => all.map((r) => (r.id === reportId && r.unread ? { ...r, unread: false } : r))),
     []
   );
@@ -100,7 +117,7 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
       loadError,
       notify,
       getEvent: (id) => events.find((e) => e.id === id),
-      getReport: (id) => reports.find((r) => r.id === Number(id)),
+      getReport: (id) => reports.find((r) => r.id === id),
       pendingCount: (eventId) => reports.filter((r) => r.state === "open" && (!eventId || r.eventId === eventId)).length,
       unreadCount: reports.filter((r) => r.unread && r.state === "open").length,
       markRead,
@@ -110,9 +127,37 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
         );
         notify("Photo deleted");
       },
-      keepReport: (reportId) => {
+      keepReport: async (reportId) => {
+        if (!mockMode) {
+          try {
+            await reviewReport("organizer", reportId, "dismissed");
+          } catch (error) {
+            notify(error instanceof Error ? error.message : "Couldn't keep the photo. Try again.");
+            return;
+          }
+        }
         setReports((all) => all.map((r) => (r.id === reportId ? { ...r, state: "kept", unread: false } : r)));
         notify("Photo kept");
+      },
+      deleteReportedPhoto: async (reportId) => {
+        const report = reports.find((r) => r.id === reportId);
+        if (!report) throw new Error("Report not found.");
+        if (!mockMode) {
+          // photo API isn't connected yet
+          if (PHOTOS_ARE_MOCK) throw new Error("Deleting photos isn't available yet.");
+          // resolve first, deleting the photo cascades to the report
+          await reviewReport("organizer", reportId, "resolved");
+        }
+        try {
+          await removePhotos(report.eventId, [report.galleryPhotoId]);
+        } catch (error) {
+          if (!mockMode) await reviewReport("organizer", reportId, "pending").catch(() => undefined);
+          throw error;
+        }
+        setReports((all) =>
+          all.map((r) => (r.eventId === report.eventId && r.galleryPhotoId === report.galleryPhotoId ? { ...r, state: "deleted", unread: false } : r))
+        );
+        notify("Photo deleted");
       },
       // TODO (backend): archive, restore and delete need API calls.
       archiveEvent: (eventId) => {

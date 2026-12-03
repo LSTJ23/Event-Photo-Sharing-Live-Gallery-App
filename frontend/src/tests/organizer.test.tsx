@@ -106,12 +106,14 @@ describe("22.x - EO reviews reported photos", () => {
     expect(screen.getAllByLabelText("2 new").length).toBeGreaterThan(0);
   });
 
-  it("the report page shows the reason, reporter, event and 'Needs review' status", () => {
+  it("the report page shows the reason, anonymous reporters, event and 'Needs review' status", () => {
     routeParams = { id: "1" };
     renderInStore(<ReportPage />);
 
     expect(screen.getAllByText("Inappropriate content").length).toBeGreaterThan(0);
-    expect(screen.getByText("Participant 12")).toBeInTheDocument();
+    // 3 reporters + the anonymous sharer
+    expect(screen.getAllByText("Anonymous")).toHaveLength(4);
+    expect(screen.queryByText(/Participant \d/)).not.toBeInTheDocument();
     expect(screen.getByText("DLSU CSO Event")).toBeInTheDocument();
     expect(screen.getByText("Needs review")).toBeInTheDocument();
   });

@@ -3,6 +3,7 @@ import cors from "cors";
 import multer from "multer";
 import { createAuthHandlers, type AuthService } from "./controllers/authController.js";
 import { createEventHandlers } from "./controllers/eventController.js";
+import { createReportHandlers } from "./controllers/reportController.js";
 import { createPhotoHandlers } from "./controllers/photoController.js";
 import { checkSupabaseDatabase } from "./supabase.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -84,6 +85,12 @@ export function createApp(
     app.patch("/api/organizer/events/:slug/archive", events.organizerSetArchived);
     app.delete("/api/organizer/events/:slug", events.organizerDeleteEvent);
 
+    const reports = createReportHandlers(services.supabase, services.auth);
+    app.post("/api/events/:slug/photos/:photoId/reports", reports.submit);
+    app.get("/api/organizer/reports", reports.organizerList);
+    app.patch("/api/organizer/reports/:id", reports.organizerReview);
+    app.get("/api/admin/reports", reports.adminList);
+    app.patch("/api/admin/reports/:id", reports.adminReview);
     // Photo endpoints
     const photos = createPhotoHandlers(services.supabase, services.auth);
     app.get("/events/:eventId", photos.getEvent);
