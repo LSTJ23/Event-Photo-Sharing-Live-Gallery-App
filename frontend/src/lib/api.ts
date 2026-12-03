@@ -35,13 +35,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, init);
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    console.error(`Request to ${path} failed:`, {
+    const errorMessage = `Request to ${path} failed with status ${response.status}`;
+    console.error(errorMessage, {
       status: response.status,
       statusText: response.statusText,
       body: errorText,
-      url: `${API_URL}${path}`
+      url: `${API_URL}${path}`,
+      headers: init?.headers
     });
-    throw new Error(`Request to ${path} failed with status ${response.status}`);
+    throw new Error(errorMessage);
   }
   const json: unknown = await response.json();
   return json as T;
@@ -92,7 +94,7 @@ export async function uploadPhoto(eventId: string, image: Blob, options: UploadO
     method: "POST", 
     body,
     headers: authHeader
-  });
+  } as RequestInit);
 }
 
 export interface ReportInput {
