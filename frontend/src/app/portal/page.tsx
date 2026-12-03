@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
-import { changePassword, joinEvent, signIn, signOut } from "@/lib/auth";
+import { Suspense, useState, useEffect } from "react";
+import { changePassword, joinEvent, signIn, signOut, getParticipantEvent } from "@/lib/auth";
 import { useCurrentUser } from "@/components/useCurrentUser";
+import type { EventInfo } from "@/lib/types";
 
 type View = "home" | "participant" | "management" | "password";
 
@@ -25,8 +26,20 @@ function PortalForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [eventInfo, setEventInfo] = useState<EventInfo | null>(null);
+  const [eventLoading, setEventLoading] = useState(false);
   const current = useCurrentUser();
   const activeView = current.status === "ready" && current.user.mustChangePassword ? "password" : view;
+
+  useEffect(() => {
+    if (eventId && view === "participant") {
+      setEventLoading(true);
+      getParticipantEvent(eventId)
+        .then(setEventInfo)
+        .catch(() => setEventInfo(null))
+        .finally(() => setEventLoading(false));
+    }
+  }, [eventId, view]);
 
   async function enterEvent(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -132,8 +145,19 @@ function PortalForm() {
             <h1 className="stagger-1">Join Gallery</h1>
             {eventId ? (
               <>
-                <p className="stagger-1">Enter your details to join the event.</p>
-                <p className="stagger-1">Use the same email when you return.</p>
+                {eventLoading ? (
+                  <p className="stagger-1">Loading event details...</p>
+                ) : eventInfo ? (
+                  <>
+                    <p className="stagger-1" style={{ fontSize: "1.1em", fontWeight: "500", color: "#2c2c2c", marginBottom: "0.5rem" }}>
+                      Event: <span style={{ color: "#6b4423" }}>{eventInfo.name}</span>
+                    </p>
+                    <p className="stagger-1">Enter your details to join the event.</p>
+                    <p className="stagger-1">Use the same email when you return.</p>
+                  </>
+                ) : (
+                  <p className="stagger-1">Unable to load event details.</p>
+                )}
                 <form className="form-layout stagger-2" onSubmit={enterEvent}>
                   <div className="input-group">
                     <label htmlFor="login-name">Full Name</label>

@@ -85,7 +85,14 @@ describe("eventFormErrors", () => {
     expect(eventFormErrors({ ...goodEvent, endDate: "2026-12-09", endTime: "23:00" }).endTime).toBe("The event must end after it starts.");
     expect(eventFormErrors({ ...goodEvent, capacity: "40" }, 48).capacity).toBe("Can't be lower than the 48 photos already shared.");
   });
+  it("rejects events starting in the past", () => {
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const yesterdayStr = yesterday.toISOString().split("T")[0];
+    expect(eventFormErrors({ ...goodEvent, date: yesterdayStr, time: "14:00" }).date).toBe("Event cannot start in the past.");
+  });
 });
+
 
 describe("userFormErrors", () => {
   const good = { org: "DLSU CSO", person: "Maria Santos", email: "maria@dlsu.example" };
