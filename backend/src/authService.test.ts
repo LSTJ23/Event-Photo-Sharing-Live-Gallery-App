@@ -72,6 +72,15 @@ describe("Supabase authentication service", () => {
     });
   });
 
+  it("26.7 shows participants the event's current name, venue and date, on the same link", async () => {
+    expect(await service.event("event-link")).toMatchObject({ id: "event-link", name: "Event", location: "Manila", date: "2026-11-26" });
+    // The admin edits the event; the link (share_slug) stays the same.
+    eventRow = { ...event, name: "Renamed Event", location: "New Venue", start_at: "2026-12-05T08:00:00Z" };
+    expect(await service.event("event-link")).toEqual({
+      id: "event-link", name: "Renamed Event", location: "New Venue", date: "2026-12-05", shareLinkActive: true
+    });
+  });
+
   it("rejects an unavailable event before creating a guest session", async () => {
     eventRow = null;
     await expect(service.joinEvent(user.email, "Participant", "missing")).rejects.toMatchObject({ status: 404 });

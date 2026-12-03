@@ -32,7 +32,7 @@ export default function EventsPage() {
                       </Link>
                     </h2>
                     <p className={styles.pageSub}>
-                      {event.when} · {event.venue}
+                      {[event.when, event.venue].filter(Boolean).join(" · ")}
                     </p>
                   </div>
                   <span className={`${styles.status} ${live ? styles.statusLive : styles.statusUpcoming}`}>

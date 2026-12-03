@@ -13,6 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const router = { push: vi.fn(), replace: vi.fn() };
 let routeParams: Record<string, string> = {};
 
+// The dashboard shell asks who is signed in. Pretend an organizer is, so these tests
+// never try to reach the real login service (and don't need its settings).
+vi.mock("@/components/useCurrentUser", () => ({
+  useCurrentUser: () => ({
+    status: "ready",
+    user: { id: "eo-1", name: "Eli Organizer", email: "eo@example.com", role: "organizer", mustChangePassword: false }
+  })
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useParams: () => routeParams,

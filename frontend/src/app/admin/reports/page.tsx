@@ -13,7 +13,7 @@ import { reportStats, type AdminReport } from "@/lib/adminData";
 /**
  * Report logs: how many reported photos are waiting, kept or removed, and the
  * reported photos themselves (Waiting first). Click one for the details.
- * Reported photos are view-only: only the event's organizer can keep or remove them.
+ * Open one to hide, keep or delete it.
  */
 type Filter = "waiting" | "kept" | "removed" | "all";
 
@@ -25,7 +25,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 ];
 
 export default function ReportLogsPage() {
-  const { reports, getEvent, getOrganizer } = useAdminStore();
+  const { reports, getEvent } = useAdminStore();
   const from = useFrom();
   const [openReport, setOpenReport] = useState<AdminReport | null>(null);
   const [filter, setFilter] = useState<Filter>("waiting");
@@ -40,7 +40,7 @@ export default function ReportLogsPage() {
 
       <div className={`${styles.stats} ${styles.stats4}`}>
         <div className={styles.stat}>
-          <div className={styles.statLabel}>Waiting for organizer</div>
+          <div className={styles.statLabel}>Waiting for review</div>
           <div className={styles.statValue}>{stats.waiting}</div>
         </div>
         <div className={styles.stat}>
@@ -79,7 +79,6 @@ export default function ReportLogsPage() {
           <ul className={styles.reportGrid}>
             {shown.map((r) => {
               const event = getEvent(r.eventId);
-              const org = event ? getOrganizer(event.organizerId) : undefined;
               const photo = r.photoId ? photos[r.photoId] : undefined;
               const url = photo?.url;
               return (
@@ -99,7 +98,7 @@ export default function ReportLogsPage() {
                       <span
                         className={`${styles.pill} ${r.state === "waiting" ? styles.pillWarn : r.state === "kept" ? styles.pillGood : styles.pillBad}`}
                       >
-                        {r.state === "waiting" ? `Waiting for ${org?.org ?? "organizer"}` : r.state === "kept" ? "Kept" : "Removed"}
+                        {r.state === "waiting" ? "Waiting for review" : r.state === "kept" ? "Kept" : "Removed"}
                       </span>
                     </span>
                   </button>
