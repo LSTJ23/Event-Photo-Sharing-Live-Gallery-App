@@ -396,7 +396,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
       const eventId = await resolveEventId(req.params.eventId);
       const { data: event, error } = await supabase
         .from("events")
-        .select("id, name, start_at, location, share_link_active")
+        .select("id, name, start_at, location, share_link_active, share_slug")
         .eq("id", eventId)
         .maybeSingle();
 
@@ -409,7 +409,8 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
         name: event.name,
         date: eventDate,
         location: event.location || undefined,
-        shareLinkActive: event.share_link_active
+        shareLinkActive: event.share_link_active,
+        shareSlug: event.share_slug || undefined
       });
     } catch (error) {
       if (error instanceof PhotoError) {
