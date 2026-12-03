@@ -23,6 +23,7 @@
 // never reaches other participants.
 import * as mock from "./mockApi";
 import type { EventInfo, Photo } from "./types";
+import { getSupabase } from "./supabase";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 const USE_MOCK_API = !API_URL || process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
@@ -32,7 +33,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     throw new Error(`Request to ${path} failed with status ${response.status}`);
   }
-  return (await response.json()) as T;
+  const json: unknown = await response.json();
+  return json as T;
+}
+
+async function getAuthHeader(): Promise<Record<string, string>> {
+  try {
+    const { data, error } = await getSupabase().auth.getSession();
+    if (error || !data.session?.access_token) return {};
+    return { Authorization: `Bearer ${data.session.access_token}` };
+  } catch {
+    return {};
+  }
 }
 
 export async function getEvent(eventId: string): Promise<EventInfo | null> {
@@ -65,7 +77,12 @@ export async function uploadPhoto(eventId: string, image: Blob, options: UploadO
   const body = new FormData();
   body.append("photo", image, "photo.jpg");
   body.append("anonymous", String(options.anonymous));
-  return request<Photo>(`/events/${encodeURIComponent(eventId)}/photos`, { method: "POST", body });
+  const authHeader = await getAuthHeader();
+  return request<Photo>(`/events/${encodeURIComponent(eventId)}/photos`, { 
+    method: "POST", 
+    body,
+    headers: authHeader
+  });
 }
 
 export interface ReportInput {

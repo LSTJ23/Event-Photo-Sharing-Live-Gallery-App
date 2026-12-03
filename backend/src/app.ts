@@ -1,6 +1,8 @@
 import express from "express";
+import multer from "multer";
 import { createAuthHandlers, type AuthService } from "./controllers/authController.js";
 import { createEventHandlers } from "./controllers/eventController.js";
+import { createPhotoHandlers } from "./controllers/photoController.js";
 import { checkSupabaseDatabase } from "./supabase.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -21,6 +23,19 @@ export function createApp(
   const app = express();
 
   app.use(express.json());
+
+  // Configure multer for file uploads (max 50MB)
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 50 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      if (file.mimetype.startsWith("image/")) {
+        cb(null, true);
+      } else {
+        cb(new Error("Only image files are allowed"));
+      }
+    }
+  });
 
   app.get("/health", (_request, response) => {
     response.status(200).json({ status: "ok" });
@@ -64,6 +79,13 @@ export function createApp(
     app.get("/api/organizer/events", events.organizerEvents);
     app.patch("/api/organizer/events/:slug/archive", events.organizerSetArchived);
     app.delete("/api/organizer/events/:slug", events.organizerDeleteEvent);
+
+    // Photo endpoints
+    const photos = createPhotoHandlers(services.supabase, services.auth);
+    app.get("/events/:eventId/photos", photos.listPhotos);
+    app.post("/events/:eventId/photos", upload.single("photo"), photos.uploadPhoto);
+    app.delete("/events/:eventId/photos/:photoId", photos.deletePhoto);
+    app.patch("/events/:eventId/photos/:photoId", photos.setPhotoHidden);
   }
 
   app.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {
