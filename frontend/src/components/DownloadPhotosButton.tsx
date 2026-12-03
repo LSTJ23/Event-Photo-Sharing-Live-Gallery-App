@@ -14,12 +14,15 @@ export function DownloadPhotosButton({
   eventName,
   className,
   label = "Download all photos",
+  title,
   onDone
 }: {
   eventId: string;
   eventName: string;
   className?: string;
   label?: string;
+  /** Longer description shown on hover and read by screen readers, for a short label. */
+  title?: string;
   /** Called with a message to show, e.g. "Downloaded 12 photos". */
   onDone?: (message: string) => void;
 }) {
@@ -43,7 +46,7 @@ export function DownloadPhotosButton({
   };
 
   return (
-    <button type="button" className={className} onClick={download} disabled={busy} aria-busy={busy}>
+    <button type="button" className={className} onClick={download} disabled={busy} aria-busy={busy} title={title} aria-label={title && !busy ? title : undefined}>
       <DownloadIcon /> {busy ? "Preparing…" : label}
     </button>
   );
