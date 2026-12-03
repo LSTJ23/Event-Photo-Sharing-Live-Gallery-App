@@ -45,6 +45,7 @@ export default function EditEventPage() {
           endTime: event.endTime
         }}
         minCapacity={Math.max(1, event.photoCount)}
+        isCreating={false}
         submitLabel="Save changes"
         cancelHref={back}
         onSubmit={async (form) => {

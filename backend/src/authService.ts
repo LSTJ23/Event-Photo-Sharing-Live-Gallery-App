@@ -28,7 +28,7 @@ export function createSupabaseAuthService(
 
   async function findEvent(slug: string) {
     const { data, error } = await admin.from("events")
-      .select("id,share_slug,name,start_at,location,share_link_active")
+      .select("id,share_slug,name,start_at,end_at,location,share_link_active,status")
       .eq("share_slug", slug)
       .eq("share_link_active", true)
       .is("archived_at", null)
@@ -83,6 +83,9 @@ export function createSupabaseAuthService(
   return {
     async joinEvent(email, name, eventId) {
       const event = await findEvent(eventId);
+      if (event.status !== "ongoing") {
+        throw new AuthError(403, "This event is not currently live. Participation is only available during the event.");
+      }
       const { data, error } = await authClient().auth.signInAnonymously();
       if (error) {
         if (error.status === 429) throw new AuthError(429, "Too many requests. Please try again later.");

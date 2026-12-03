@@ -92,6 +92,13 @@ function parseEventInput(body: Record<string, unknown> | undefined) {
   const startAt = instant(body?.startAt, "start time");
   const endAt = instant(body?.endAt, "end time");
   if (endAt <= startAt) throw new EventError(400, "Event must end after it starts.");
+  
+  const now = Date.now();
+  const startTime = Date.parse(startAt);
+  if (startTime < now) throw new EventError(400, "Event cannot start in the past.");
+  
+  const status = now < startTime ? "upcoming" : now <= Date.parse(endAt) ? "ongoing" : "ended";
+  
   const hashtagValue = body?.hashtag;
   if (hashtagValue !== undefined && typeof hashtagValue !== "string") {
     throw new EventError(400, "Invalid hashtag.");
@@ -100,8 +107,6 @@ function parseEventInput(body: Record<string, unknown> | undefined) {
   if (hashtag && (hashtag.length > 500 || !/^[A-Za-z0-9_]+$/.test(hashtag))) {
     throw new EventError(400, "Hashtag must contain only letters, numbers, and underscores.");
   }
-  const now = Date.now();
-  const status = now < Date.parse(startAt) ? "upcoming" : now <= Date.parse(endAt) ? "ongoing" : "ended";
   return {
     organizerId, status,
     fields: {

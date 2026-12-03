@@ -274,7 +274,7 @@ export interface EventForm {
 export type FormErrors<T> = Partial<Record<keyof T, string>>;
 
 /** Problems with an event form, by field. Empty when it can be saved. */
-export function eventFormErrors(form: EventForm, minCapacity = 1): FormErrors<EventForm> {
+export function eventFormErrors(form: EventForm, minCapacity = 1, isCreating = true): FormErrors<EventForm> {
   const errors: FormErrors<EventForm> = {};
   if (!form.name.trim()) errors.name = "Enter the event name.";
   if (!form.venue.trim()) errors.venue = "Enter the venue.";
@@ -290,6 +290,11 @@ export function eventFormErrors(form: EventForm, minCapacity = 1): FormErrors<Ev
   if (!form.endTime) errors.endTime = "Pick an end time.";
   if (form.date && form.time && form.endDate && form.endTime && `${form.endDate}T${form.endTime}` <= `${form.date}T${form.time}`)
     errors.endTime = "The event must end after it starts.";
+  if (isCreating && form.date && form.time) {
+    const startDateTime = new Date(`${form.date}T${form.time}:00`);
+    const now = new Date();
+    if (startDateTime < now) errors.date = "Event cannot start in the past.";
+  }
   return errors;
 }
 
