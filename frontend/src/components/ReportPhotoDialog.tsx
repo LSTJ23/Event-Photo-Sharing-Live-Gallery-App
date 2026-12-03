@@ -28,6 +28,7 @@ export function ReportPhotoDialog({
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const error = reportFormError(reason, details);
 
   const send = async (e: React.FormEvent) => {
@@ -36,11 +37,14 @@ export function ReportPhotoDialog({
     if (error) return;
     setSending(true);
     setFailed(false);
+    setErrorMessage("");
     try {
       await reportPhoto(eventId, photoId, { reason, details: details.trim() || undefined });
       setSent(true);
       onReported();
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Couldn't send the report. Check your connection and try again.";
+      setErrorMessage(message);
       setFailed(true);
     } finally {
       setSending(false);
@@ -114,7 +118,7 @@ export function ReportPhotoDialog({
         )}
         {failed && (
           <p className={styles.error} role="alert">
-            Couldn&apos;t send the report. Check your connection and try again.
+            {errorMessage || "Couldn't send the report. Check your connection and try again."}
           </p>
         )}
 

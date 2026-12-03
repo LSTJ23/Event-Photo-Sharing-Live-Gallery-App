@@ -38,7 +38,7 @@ export default function OrganizerGalleryPage() {
   // How many people reported the photo and are still waiting on a decision.
   const openCount = (photoId: string) => openReports(photoId).reduce((n, r) => n + r.entries.length, 0);
   const [hiding, setHiding] = useState(false);
-  const [confirmKeep, setConfirmKeep] = useState<number | null>(null);
+  const [confirmKeep, setConfirmKeep] = useState<string | null>(null);
   // Which photo is open in the popup (by id, so new photos arriving don't shift it).
   // Coming back from a report (?photo=<id>) reopens that photo.
   const [openId, setOpenId] = useState<string | null>(useSearchParams().get("photo"));
@@ -82,7 +82,7 @@ export default function OrganizerGalleryPage() {
     }
   };
   const count = photos.status === "ready" ? photos.photos.length : null;
-  const link = shareLinkFor(origin, event.id);
+  const link = shareLinkFor(origin, event.shareSlug || event.id);
   const galleryHref = `/events/${event.id}/gallery`;
 
   return (
@@ -182,7 +182,7 @@ export default function OrganizerGalleryPage() {
       {confirmDelete && (
         <RemovePhotosModal count={1} removing={deleting} failed={deleteFailed} onConfirm={deleteOpenPhoto} onClose={() => setConfirmDelete(false)} />
       )}
-      {sharing && <ShareLinkModal link={link} eventId={event.id} onClose={() => setSharing(false)} />}
+      {sharing && <ShareLinkModal link={link} eventId={event.shareSlug || event.id} onClose={() => setSharing(false)} />}
     </>
   );
 }

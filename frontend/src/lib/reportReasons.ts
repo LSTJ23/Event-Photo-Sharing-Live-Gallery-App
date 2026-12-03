@@ -11,6 +11,21 @@ export const REPORT_REASONS = [
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
+// dropdown label -> report_reason enum value
+export const REPORT_REASON_CODES: Record<ReportReason, string> = {
+  "Inappropriate content": "inappropriate",
+  Spam: "spam",
+  "Not from this event": "not_from_event",
+  "I'm in it and want it removed": "privacy",
+  "Offensive or hateful": "offensive",
+  Other: "other"
+};
+
+export function reasonLabel(code: string): string {
+  const found = (Object.entries(REPORT_REASON_CODES) as [ReportReason, string][]).find(([, c]) => c === code);
+  return found ? found[0] : code;
+}
+
 export const DETAILS_MAX = 200;
 
 /** What's wrong with the report form, or null when it can be sent. */

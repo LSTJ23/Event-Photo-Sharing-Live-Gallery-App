@@ -8,6 +8,8 @@ export interface EventInfo {
   location?: string;
   /** Whether the public share link (and QR code) currently lets people in. */
   shareLinkActive: boolean;
+  /** Public link identifier for persisted events. */
+  shareSlug?: string;
 }
 
 export interface Photo {

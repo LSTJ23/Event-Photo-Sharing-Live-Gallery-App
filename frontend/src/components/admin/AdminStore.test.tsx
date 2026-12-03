@@ -8,6 +8,11 @@ const api = vi.hoisted(() => ({
   updateEvent: vi.fn(), deleteEvent: vi.fn(), setEventArchived: vi.fn()
 }));
 vi.mock("@/lib/adminApi", () => api);
+const reportApi = vi.hoisted(() => ({ listReports: vi.fn(), reviewReport: vi.fn(), removePhotos: vi.fn() }));
+vi.mock("@/lib/reportApi", async (actual) => ({
+  ...(await actual<object>()), listReports: reportApi.listReports, reviewReport: reportApi.reviewReport
+}));
+vi.mock("@/lib/api", () => ({ PHOTOS_ARE_MOCK: false, removePhotos: reportApi.removePhotos }));
 
 import { AdminStoreProvider, useAdminStore } from "./AdminStore";
 
@@ -37,6 +42,55 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.listEvents.mockResolvedValue([]);
   api.listOrganizers.mockResolvedValue([]);
+  reportApi.listReports.mockResolvedValue([]);
+});
+
+describe("admin reported photos", () => {
+  const row = {
+    id: "report-uuid", event_id: "event-uuid", share_slug: "slug", event_name: "Gala", photo_id: "photo-uuid",
+    status: "pending", created_at: new Date().toISOString(), reviewed_at: null, reviewed_by_role: null,
+    shared_by: "Anonymous", entries: [{ reason: "privacy", description: null, created_at: new Date().toISOString() }]
+  };
+
+  function Reports() {
+    const { reports, keepReport, deleteReportedPhoto } = useAdminStore();
+    return (
+      <>
+        <p>{reports.map((r) => `${r.id}:${r.state}:${r.reason}:${r.decidedByAdmin || r.removedByAdmin ? "admin" : "-"}`).join(",") || "no reports"}</p>
+        <button onClick={() => { void keepReport("report-uuid"); }}>Keep</button>
+        <button onClick={() => { void deleteReportedPhoto("report-uuid").catch(() => {}); }}>Delete</button>
+      </>
+    );
+  }
+
+  beforeEach(() => {
+    reportApi.listReports.mockResolvedValue([row]);
+    reportApi.reviewReport.mockResolvedValue(undefined);
+    reportApi.removePhotos.mockResolvedValue(undefined);
+  });
+
+  it("loads every event's reports for the admin, not the sample ones", async () => {
+    render(<AdminStoreProvider><Reports /></AdminStoreProvider>);
+    expect(await screen.findByText("report-uuid:waiting:I'm in it and want it removed:-")).toBeTruthy();
+    expect(reportApi.listReports).toHaveBeenCalledWith("admin");
+  });
+
+  it("lets the admin keep a reported photo", async () => {
+    render(<AdminStoreProvider><Reports /></AdminStoreProvider>);
+    await screen.findByText(/report-uuid:waiting/);
+    fireEvent.click(screen.getByText("Keep"));
+    expect(await screen.findByText(/report-uuid:kept:.*:admin/)).toBeTruthy();
+    expect(reportApi.reviewReport).toHaveBeenCalledWith("admin", "report-uuid", "dismissed");
+  });
+
+  it("lets the admin delete a reported photo with the gallery's deletion", async () => {
+    render(<AdminStoreProvider><Reports /></AdminStoreProvider>);
+    await screen.findByText(/report-uuid:waiting/);
+    fireEvent.click(screen.getByText("Delete"));
+    expect(await screen.findByText(/report-uuid:removed:.*:admin/)).toBeTruthy();
+    expect(reportApi.reviewReport).toHaveBeenCalledWith("admin", "report-uuid", "resolved");
+    expect(reportApi.removePhotos).toHaveBeenCalledWith("event-uuid", ["photo-uuid"]);
+  });
 });
 
 describe("admin event state", () => {

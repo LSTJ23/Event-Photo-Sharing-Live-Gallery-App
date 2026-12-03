@@ -12,11 +12,11 @@ import { useHere, withFrom } from "./useBackTo";
 import { useReportPhotos } from "../useReportPhotos";
 import styles from "./dashboard.module.css";
 import { formatWhen, type AdminReport } from "@/lib/adminData";
-import { removePhotos, setPhotoHidden } from "@/lib/api";
+import { setPhotoHidden } from "@/lib/api";
 
 const statusText = (r: AdminReport, orgName: string) =>
   r.state === "waiting"
-    ? `Waiting for ${orgName}`
+    ? "Waiting for review"
     : r.state === "removed" && r.removedByAdmin
       ? "Deleted by an admin"
       : r.state === "kept" && r.decidedByAdmin
@@ -38,7 +38,7 @@ export function ReportDetails({
   /** Hide "Open gallery" when the popup is opened from the gallery itself. */
   showGalleryLink?: boolean;
 }) {
-  const { getEvent, getOrganizer, notify, photoRemoved, keepReport, reports: latest } = useAdminStore();
+  const { getEvent, getOrganizer, notify, deleteReportedPhoto, keepReport, reports: latest } = useAdminStore();
   const here = useHere();
   const [index, setIndex] = useState(0);
   const given = reports[Math.min(index, reports.length - 1)];
@@ -62,9 +62,8 @@ export function ReportDetails({
     setHiding(true);
     setDeleteFailed(false);
     try {
-      await removePhotos(report.eventId, [report.photoId]);
+      await deleteReportedPhoto(report.id);
       setConfirmDelete(false);
-      photoRemoved(report.eventId, report.photoId);
       refresh();
     } catch {
       setDeleteFailed(true);
@@ -178,7 +177,10 @@ export function ReportDetails({
             {report.entries.map((e, i) => (
               <li key={i}>
                 <span>{e.by}</span>
-                <span className={styles.muted}>{e.reason}</span>
+                <span className={styles.muted}>
+                  {e.reason}
+                  {e.details && <> · &ldquo;{e.details}&rdquo;</>}
+                </span>
                 <span className={styles.muted}>{e.time}</span>
               </li>
             ))}

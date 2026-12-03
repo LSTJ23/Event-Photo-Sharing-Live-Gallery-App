@@ -13,6 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const router = { push: vi.fn(), replace: vi.fn() };
 let routeParams: Record<string, string> = {};
 
+// The dashboard shell asks who is signed in. Pretend an organizer is, so these tests
+// never try to reach the real login service (and don't need its settings).
+vi.mock("@/components/useCurrentUser", () => ({
+  useCurrentUser: () => ({
+    status: "ready",
+    user: { id: "eo-1", name: "Eli Organizer", email: "eo@example.com", role: "organizer", mustChangePassword: false }
+  })
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useParams: () => routeParams,
@@ -97,12 +106,14 @@ describe("22.x - EO reviews reported photos", () => {
     expect(screen.getAllByLabelText("2 new").length).toBeGreaterThan(0);
   });
 
-  it("the report page shows the reason, reporter, event and 'Needs review' status", () => {
+  it("the report page shows the reason, anonymous reporters, event and 'Needs review' status", () => {
     routeParams = { id: "1" };
     renderInStore(<ReportPage />);
 
     expect(screen.getAllByText("Inappropriate content").length).toBeGreaterThan(0);
-    expect(screen.getByText("Participant 12")).toBeInTheDocument();
+    // 3 reporters + the anonymous sharer
+    expect(screen.getAllByText("Anonymous")).toHaveLength(4);
+    expect(screen.queryByText(/Participant \d/)).not.toBeInTheDocument();
     expect(screen.getByText("DLSU CSO Event")).toBeInTheDocument();
     expect(screen.getByText("Needs review")).toBeInTheDocument();
   });

@@ -16,6 +16,7 @@ export default function SharePage() {
   const { event, user, draft, clearDraft } = useEventSession();
   const [state, setState] = useState<ShareState>("ready");
   const [anonymous, setAnonymous] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string>("");
   const userName = user.name;
   const cameraHref = `/e/${event.id}/camera`;
 
@@ -30,7 +31,9 @@ export default function SharePage() {
       await uploadPhoto(event.id, draft.blob, { anonymous }, userName);
       clearDraft();
       setState("shared");
-    } catch {
+    } catch (error) {
+      console.error("Photo upload failed:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Your photo didn't upload. Check your connection and try again.");
       setState("failed");
     }
   };
@@ -102,7 +105,7 @@ export default function SharePage() {
         <div className={styles.spacer} />
         {state === "failed" && (
           <p className={styles.error} role="alert">
-            Your photo didn&apos;t upload. Check your connection and try again.
+            {errorMessage || "Your photo didn't upload. Check your connection and try again."}
           </p>
         )}
       </div>
