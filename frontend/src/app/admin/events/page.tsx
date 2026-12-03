@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DownloadPhotosButton } from "@/components/DownloadPhotosButton";
 import { ShareLinkModal } from "@/components/ShareLinkModal";
 import { useOrigin } from "@/components/useOrigin";
-import { ArchiveIcon, CalendarIcon, RestoreIcon, SearchIcon, TrashIcon } from "@/components/icons";
+import { ArchiveIcon, CalendarIcon, GalleryIcon, RestoreIcon, SearchIcon, TrashIcon } from "@/components/icons";
 import { PageHeader } from "@/components/admin/AdminShell";
 import { useFrom, useHere, withFrom } from "@/components/admin/useBackTo";
 import { useAdminStore } from "@/components/admin/AdminStore";
@@ -133,12 +133,13 @@ export default function ManageEventsPage() {
                   ) : (
                     <div className={styles.pastActions}>
                       <Link href={to(`/admin/events/${e.id}/gallery`)} className={`${styles.btn} ${styles.small}`}>
-                        Gallery
+                        <GalleryIcon size={15} /> Gallery
                       </Link>
                       <DownloadPhotosButton
                         eventId={e.id}
                         eventName={e.name}
-                        label="Download photos"
+                        label="Download"
+                        title={`Download all photos from ${e.name}`}
                         className={`${styles.btn} ${styles.small}`}
                         onDone={notify}
                       />
