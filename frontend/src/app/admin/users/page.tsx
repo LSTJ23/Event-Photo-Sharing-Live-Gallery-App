@@ -23,11 +23,6 @@ export default function ManageUsersPage() {
       <PageHeader
         title="Manage Users"
         back={from}
-        action={
-          <Link href={withFrom("/admin/users/create", here)} className={styles.btnDark}>
-            + Create user
-          </Link>
-        }
       />
 
       <label className={styles.search}>
@@ -36,7 +31,7 @@ export default function ManageUsersPage() {
       </label>
 
       {shown.length === 0 ? (
-        <p className={styles.empty}>{organizers.length === 0 ? "No users yet. Create the first one." : "No users match your search."}</p>
+        <p className={styles.empty}>{organizers.length === 0 ? <>No users yet. <Link href={withFrom("/admin/users/create", here)}>Create a user</Link></> : "No users match your search."}</p>
       ) : (
         <div className={styles.grid}>
           {shown.map((o) => {
@@ -59,7 +54,7 @@ export default function ManageUsersPage() {
                   <span className={styles.itemMeta} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     {count} event{count === 1 ? "" : "s"}
                     {o.status === "invited" ? (
-                      <span className={`${styles.pill} ${styles.pillWarn}`}>Invite sent</span>
+                      <span className={`${styles.pill} ${styles.pillWarn}`}>Not logged in yet</span>
                     ) : (
                       <span className={`${styles.pill} ${styles.pillGood}`}>Active</span>
                     )}

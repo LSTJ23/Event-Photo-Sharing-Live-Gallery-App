@@ -14,7 +14,7 @@ const guest = { ...user, id: "guest-1", is_anonymous: true, email: undefined, em
 const guestSession = { ...session, user: guest };
 const event = {
   id: "event-uuid", share_slug: "event-link", name: "Event",
-  start_at: "2026-11-26T00:00:00Z", location: "Manila", share_link_active: true
+  start_at: "2026-11-26T00:00:00Z", end_at: "2026-11-26T23:00:00Z", location: "Manila", share_link_active: true, status: "ongoing"
 };
 const staff = {
   id: user.id, email: user.email, full_name: "Staff", role: "organizer",
@@ -92,6 +92,22 @@ describe("Supabase authentication service", () => {
     expect(result.user.role).toBe("participant");
     expect(result.user.name).toBe("Original Name");
     expect(guestJoin).toEqual({ p_event_id: "event-uuid", p_auth_user_id: "guest-1", p_email: user.email, p_name: "New Name" });
+  });
+
+  it("rejects joining when the event is not ongoing", async () => {
+    eventRow = { ...event, status: "upcoming" };
+    await expect(service.joinEvent(user.email, "Participant", "event-link")).rejects.toMatchObject({
+      status: 403,
+      message: "This event is not currently live. Participation is only available during the event."
+    });
+    expect(publicClient.auth.signInAnonymously).not.toHaveBeenCalled();
+
+    eventRow = { ...event, status: "ended" };
+    await expect(service.joinEvent(user.email, "Participant", "event-link")).rejects.toMatchObject({
+      status: 403,
+      message: "This event is not currently live. Participation is only available during the event."
+    });
+    expect(publicClient.auth.signInAnonymously).not.toHaveBeenCalled();
   });
 
   it("resolves guest sessions only through their event membership", async () => {

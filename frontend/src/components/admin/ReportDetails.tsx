@@ -16,7 +16,7 @@ import { setPhotoHidden } from "@/lib/api";
 
 const statusText = (r: AdminReport, orgName: string) =>
   r.state === "waiting"
-    ? `Waiting for ${orgName}`
+    ? "Waiting for review"
     : r.state === "removed" && r.removedByAdmin
       ? "Deleted by an admin"
       : r.state === "kept" && r.decidedByAdmin

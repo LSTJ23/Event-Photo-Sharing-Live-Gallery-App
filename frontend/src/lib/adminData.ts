@@ -1,8 +1,10 @@
 // Sample data and rules for the admin dashboard, until the backend exists.
 //
 // Admins create events and assign an event organizer (EO) to each one while
-// creating it; the organizer then gets an email invite to that event. Admins
-// also create and edit organizer accounts, and can review reported photos for any event.
+// creating it. Admins also create organizer accounts: the server makes a
+// temporary password, shown to the admin once, which the admin sends to the
+// organizer; the organizer must change it the first time they log in.
+// Admins and organizers can both hide, keep or delete reported photos.
 //
 // Event ids match the organizer and participant mock data, so the admin's
 // Gallery and QR buttons open the same event pages.
@@ -41,6 +43,7 @@ export interface AdminEvent {
   shareLinkActive?: boolean;
 }
 
+/** invited: account made, but the organizer is still on their temporary password. */
 export type OrganizerStatus = "active" | "invited";
 
 export interface Organizer {
@@ -273,7 +276,7 @@ export interface EventForm {
 export type FormErrors<T> = Partial<Record<keyof T, string>>;
 
 /** Problems with an event form, by field. Empty when it can be saved. */
-export function eventFormErrors(form: EventForm, minCapacity = 1): FormErrors<EventForm> {
+export function eventFormErrors(form: EventForm, minCapacity = 1, isCreating = true): FormErrors<EventForm> {
   const errors: FormErrors<EventForm> = {};
   if (!form.name.trim()) errors.name = "Enter the event name.";
   if (!form.venue.trim()) errors.venue = "Enter the venue.";
@@ -289,6 +292,11 @@ export function eventFormErrors(form: EventForm, minCapacity = 1): FormErrors<Ev
   if (!form.endTime) errors.endTime = "Pick an end time.";
   if (form.date && form.time && form.endDate && form.endTime && `${form.endDate}T${form.endTime}` <= `${form.date}T${form.time}`)
     errors.endTime = "The event must end after it starts.";
+  if (isCreating && form.date && form.time) {
+    const startDateTime = new Date(`${form.date}T${form.time}:00`);
+    const now = new Date();
+    if (startDateTime < now) errors.date = "Event cannot start in the past.";
+  }
   return errors;
 }
 
@@ -327,7 +335,7 @@ export const NEARLY_FULL = 80;
 /**
  * What the admin should look at first: reported photos an organizer hasn't
  * dealt with yet, galleries nearly full, upcoming events with no start time,
- * and organizers who haven't accepted their invite.
+ * and organizers who haven't logged in and changed their temporary password.
  */
 export function needsAttention(events: AdminEvent[], organizers: Organizer[], reports: AdminReport[]): AttentionItem[] {
   const items: AttentionItem[] = [];
@@ -358,12 +366,12 @@ export function needsAttention(events: AdminEvent[], organizers: Organizer[], re
         kind: "noTime",
         id: e.id,
         title: `${e.name} has no ${!e.time ? "start" : "end"} time`,
-        detail: `${formatWhen(e.date, "")} · ${e.venue}`
+        detail: [formatWhen(e.date, ""), e.venue].filter(Boolean).join(" · ")
       });
   }
   for (const o of organizers) {
     if (o.status === "invited")
-      items.push({ kind: "invite", id: o.id, title: `${o.org} hasn't accepted their invite`, detail: `Sent to ${o.email}` });
+      items.push({ kind: "invite", id: o.id, title: `${o.org} hasn't logged in yet`, detail: `Still on their temporary password · ${o.email}` });
   }
   return items;
 }
