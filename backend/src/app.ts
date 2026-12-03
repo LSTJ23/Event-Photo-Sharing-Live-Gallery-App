@@ -86,6 +86,7 @@ export function createApp(
 
     // Photo endpoints
     const photos = createPhotoHandlers(services.supabase, services.auth);
+    app.get("/events/:eventId", photos.getEvent);
     app.get("/events/:eventId/photos", photos.listPhotos);
     app.post("/events/:eventId/photos", upload.single("photo"), photos.uploadPhoto);
     app.delete("/events/:eventId/photos/:photoId", photos.deletePhoto);

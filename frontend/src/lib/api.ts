@@ -35,8 +35,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, init);
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    const errorMessage = `Request to ${path} failed with status ${response.status}`;
-    console.error(errorMessage, {
+    let backendMessage = "";
+    try {
+      const errorJson = JSON.parse(errorText) as { error?: string };
+      backendMessage = errorJson.error || "";
+    } catch {
+      // If response isn't JSON, that's fine - we'll use the generic message
+    }
+    const errorMessage = backendMessage || `Request to ${path} failed with status ${response.status}`;
+    console.error(`Request to ${path} failed with status ${response.status}`, {
       status: response.status,
       statusText: response.statusText,
       body: errorText,
@@ -120,7 +127,7 @@ export async function setPhotoHidden(eventId: string, photoId: string, hidden: b
   if (USE_MOCK_API) return mock.setPhotoHidden(eventId, photoId, hidden);
   const response = await fetch(`${API_URL}/events/${encodeURIComponent(eventId)}/photos/${encodeURIComponent(photoId)}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(await getAuthHeader()) },
     body: JSON.stringify({ hidden })
   });
   if (!response.ok) throw new Error(`Hiding photo ${photoId} failed with status ${response.status}`);
@@ -129,11 +136,12 @@ export async function setPhotoHidden(eventId: string, photoId: string, hidden: b
 /** Admins only: removes photos from the event gallery for everyone. */
 export async function removePhotos(eventId: string, photoIds: string[]): Promise<void> {
   if (USE_MOCK_API) return mock.removePhotos(eventId, photoIds);
+  const authHeader = await getAuthHeader();
   await Promise.all(
     photoIds.map(async (photoId) => {
       const response = await fetch(
         `${API_URL}/events/${encodeURIComponent(eventId)}/photos/${encodeURIComponent(photoId)}`,
-        { method: "DELETE" }
+        { method: "DELETE", headers: authHeader }
       );
       if (!response.ok) throw new Error(`Removing photo ${photoId} failed with status ${response.status}`);
     })

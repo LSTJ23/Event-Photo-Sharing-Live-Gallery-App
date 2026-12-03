@@ -15,12 +15,17 @@ function uuidPattern(value: unknown): string {
   return value;
 }
 
+type EventResolver = (slug: unknown) => Promise<string>;
+
+const SIGNED_URL_SECONDS = 60 * 60 * 24;
+
 /**
  * Middleware handler for photo endpoints that require participant authentication.
  * Validates the event exists and the user is a valid participant.
  */
 function participantHandler(
   auth: AuthService,
+  resolveEventId: EventResolver,
   fn: (req: Request, res: Response, user: AuthUser, eventId: string) => Promise<void>
 ) {
   return async (req: Request, res: Response) => {
@@ -30,8 +35,9 @@ function participantHandler(
       if (!authorization?.startsWith("Bearer ") || !authorization.slice(7).trim()) {
         throw new AuthError(401, "Please sign in.");
       }
-      const user = await auth.currentUser(authorization.slice(7).trim());
-      const eventId = uuidPattern(req.params.eventId);
+      const slug = String(req.params.eventId);
+      const user = await auth.currentUser(authorization.slice(7).trim(), slug);
+      const eventId = await resolveEventId(slug);
       await fn(req, res, user, eventId);
     } catch (error) {
       if (error instanceof AuthError || error instanceof PhotoError) {
@@ -56,12 +62,26 @@ async function getImageMetadata(_buffer: Buffer): Promise<{ width: number; heigh
 }
 
 export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService) {
+  // The URL carries the event's share slug (or, for direct API callers, its UUID).
+  const resolveEventId: EventResolver = async (value) => {
+    if (typeof value !== "string" || !value) throw new PhotoError(404, "Event not found.");
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+    const { data, error } = await supabase
+      .from("events")
+      .select("id")
+      .eq(uuid ? "id" : "share_slug", value)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new PhotoError(404, "Event not found.");
+    return data.id as string;
+  };
+
   /**
    * POST /events/:eventId/photos
    * Upload a photo to an event's gallery.
    * Requires participant to be signed in for that event.
    */
-  const uploadPhoto = participantHandler(auth, async (req, res, user, eventId) => {
+  const uploadPhoto = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
     // Get the file from multipart form data
     if (!req.file) throw new PhotoError(400, "No photo file provided.");
 
@@ -76,7 +96,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
     // Verify event exists and is active
     const { data: event, error: eventError } = await supabase
       .from("events")
-      .select("id, photo_capacity, status")
+      .select("id, photo_capacity, start_at, end_at")
       .eq("id", eventId)
       .maybeSingle();
 
@@ -85,7 +105,14 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
       throw eventError;
     }
     if (!event) throw new PhotoError(404, "Event not found.");
-    if (event.status !== "ongoing") throw new PhotoError(403, "Event is not currently accepting photos.");
+
+    // Calculate event status dynamically based on current time
+    const now = new Date();
+    const startTime = new Date(event.start_at);
+    const endTime = new Date(event.end_at);
+    const isOngoing = now >= startTime && now <= endTime;
+
+    if (!isOngoing) throw new PhotoError(403, "Event is not currently accepting photos.");
 
     // Get or create participant record via email lookup
     // The participant should already exist from join_event_guest function
@@ -148,6 +175,16 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
 
     if (photoError) {
       console.error("Error creating photo record:", photoError);
+      // Check if this is a capacity error from the database trigger
+      if (photoError.message && photoError.message.includes("Photo capacity reached")) {
+        // Try to clean up the uploaded file
+        try {
+          await supabase.storage.from("event-photos").remove([storagePath]);
+        } catch (cleanupError) {
+          console.error("Failed to cleanup uploaded file after capacity error:", cleanupError);
+        }
+        throw new PhotoError(413, "Event photo capacity is full.");
+      }
       // Try to clean up the uploaded file if DB insert fails
       try {
         await supabase.storage.from("event-photos").remove([storagePath]);
@@ -158,14 +195,15 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
     }
 
     // Generate public URL for the photo
-    const { data } = supabase.storage
+    const { data: signed, error: signError } = await supabase.storage
       .from("event-photos")
-      .getPublicUrl(storagePath);
+      .createSignedUrl(storagePath, SIGNED_URL_SECONDS);
+    if (signError) throw signError;
 
     res.status(201).json({
       id: photo.id,
       eventId: photo.event_id,
-      url: data.publicUrl,
+      url: signed.signedUrl,
       sharedBy: anonymous ? "Anonymous" : user.name,
       createdAt: photo.uploaded_at,
       hidden: false
@@ -180,7 +218,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
   const listPhotos = async (req: Request, res: Response) => {
     res.set("Cache-Control", "no-store");
     try {
-      const eventId = uuidPattern(req.params.eventId);
+      const eventId = await resolveEventId(req.params.eventId);
       const includeHidden = req.query.includeHidden === "true";
 
       // Build query - always exclude removed photos, optionally exclude hidden
@@ -227,16 +265,24 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
         participantMap = new Map(participants.map(p => [p.id, p.name]));
       }
 
-      // Build response with public URLs
-      const result = photos.map(photo => {
-        const { data } = supabase.storage
+      // Signed URLs work whether or not the bucket is public
+      const paths = photos.map(photo => photo.storage_path as string);
+      const urlByPath = new Map<string, string>();
+      if (paths.length) {
+        const { data: signed, error: signError } = await supabase.storage
           .from("event-photos")
-          .getPublicUrl(photo.storage_path);
+          .createSignedUrls(paths, SIGNED_URL_SECONDS);
+        if (signError) throw signError;
+        for (const entry of signed ?? []) {
+          if (entry.path && entry.signedUrl) urlByPath.set(entry.path, entry.signedUrl);
+        }
+      }
 
+      const result = photos.map(photo => {
         return {
           id: photo.id,
           eventId: photo.event_id,
-          url: data.publicUrl,
+          url: urlByPath.get(photo.storage_path) ?? "",
           sharedBy: photo.is_anonymous ? "Anonymous" : (participantMap.get(photo.participant_id) || "Unknown"),
           createdAt: photo.uploaded_at,
           hidden: photo.status === "hidden"
@@ -258,9 +304,19 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
    * DELETE /events/:eventId/photos/:photoId
    * Remove a photo from the gallery (admin only).
    */
-  const deletePhoto = participantHandler(auth, async (req, res, user, eventId) => {
-    // For now, we'll allow this, but in a full implementation this should
-    // check if the user is an admin or organizer for this event
+  // Only admins, or the organizer who owns the event, may moderate photos.
+  const requireModerator = async (user: AuthUser, eventId: string) => {
+    if (user.role === "admin") return;
+    if (user.role === "organizer") {
+      const { data, error } = await supabase.from("events").select("organizer_id").eq("id", eventId).maybeSingle();
+      if (error) throw error;
+      if (data?.organizer_id === user.id) return;
+    }
+    throw new PhotoError(403, "Only the event organizer or an admin can do this.");
+  };
+
+  const deletePhoto = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
+    await requireModerator(user, eventId);
     const photoId = uuidPattern(req.params.photoId);
 
     const { data: photo, error: photoError } = await supabase
@@ -301,7 +357,8 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
    * PATCH /events/:eventId/photos/:photoId
    * Hide or show a photo (admin only).
    */
-  const setPhotoHidden = participantHandler(auth, async (req, res, user, eventId) => {
+  const setPhotoHidden = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
+    await requireModerator(user, eventId);
     const photoId = uuidPattern(req.params.photoId);
     const hidden = req.body?.hidden;
 
@@ -328,10 +385,48 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
     res.status(204).end();
   });
 
+  /**
+   * GET /events/:eventId
+   * Get basic event information (public endpoint).
+   * Accepts either the event UUID or share_slug.
+   */
+  const getEvent = async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const eventId = await resolveEventId(req.params.eventId);
+      const { data: event, error } = await supabase
+        .from("events")
+        .select("id, name, start_at, location, share_link_active, share_slug")
+        .eq("id", eventId)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!event) throw new PhotoError(404, "Event not found.");
+
+      const eventDate = new Date(event.start_at).toISOString().split("T")[0];
+      res.json({
+        id: event.id,
+        name: event.name,
+        date: eventDate,
+        location: event.location || undefined,
+        shareLinkActive: event.share_link_active,
+        shareSlug: event.share_slug || undefined
+      });
+    } catch (error) {
+      if (error instanceof PhotoError) {
+        res.status(error.status).json({ error: error.message });
+      } else {
+        console.error("Get event request failed:", error);
+        res.status(500).json({ error: "Event service is temporarily unavailable." });
+      }
+    }
+  };
+
   return {
     uploadPhoto,
     listPhotos,
     deletePhoto,
-    setPhotoHidden
+    setPhotoHidden,
+    getEvent
   };
 }

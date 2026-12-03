@@ -260,7 +260,7 @@ describe("11.x - share page and anonymous switch", () => {
     await openSharePage();
 
     await user.click(screen.getByRole("button", { name: "Share Photo" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your photo didn't upload");
+    expect(await screen.findByRole("alert")).toHaveTextContent("offline");
 
     await user.click(screen.getByRole("button", { name: "Try Again" }));
     expect(await screen.findByRole("heading", { name: "Photo shared!" })).toBeInTheDocument();
