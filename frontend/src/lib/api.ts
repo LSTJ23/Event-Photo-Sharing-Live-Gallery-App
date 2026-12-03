@@ -35,8 +35,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, init);
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    const errorMessage = `Request to ${path} failed with status ${response.status}`;
-    console.error(errorMessage, {
+    let backendMessage = "";
+    try {
+      const errorJson = JSON.parse(errorText) as { error?: string };
+      backendMessage = errorJson.error || "";
+    } catch {
+      // If response isn't JSON, that's fine - we'll use the generic message
+    }
+    const errorMessage = backendMessage || `Request to ${path} failed with status ${response.status}`;
+    console.error(`Request to ${path} failed with status ${response.status}`, {
       status: response.status,
       statusText: response.statusText,
       body: errorText,

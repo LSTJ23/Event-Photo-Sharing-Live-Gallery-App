@@ -175,6 +175,16 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
 
     if (photoError) {
       console.error("Error creating photo record:", photoError);
+      // Check if this is a capacity error from the database trigger
+      if (photoError.message && photoError.message.includes("Photo capacity reached")) {
+        // Try to clean up the uploaded file
+        try {
+          await supabase.storage.from("event-photos").remove([storagePath]);
+        } catch (cleanupError) {
+          console.error("Failed to cleanup uploaded file after capacity error:", cleanupError);
+        }
+        throw new PhotoError(413, "Event photo capacity is full.");
+      }
       // Try to clean up the uploaded file if DB insert fails
       try {
         await supabase.storage.from("event-photos").remove([storagePath]);
