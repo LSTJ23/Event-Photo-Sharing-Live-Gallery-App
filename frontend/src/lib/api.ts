@@ -29,8 +29,18 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 const USE_MOCK_API = !API_URL || process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!API_URL) {
+    throw new Error("API_URL not configured. Set NEXT_PUBLIC_API_URL environment variable.");
+  }
   const response = await fetch(`${API_URL}${path}`, init);
   if (!response.ok) {
+    const errorText = await response.text().catch(() => "");
+    console.error(`Request to ${path} failed:`, {
+      status: response.status,
+      statusText: response.statusText,
+      body: errorText,
+      url: `${API_URL}${path}`
+    });
     throw new Error(`Request to ${path} failed with status ${response.status}`);
   }
   const json: unknown = await response.json();
