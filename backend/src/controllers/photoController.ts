@@ -15,12 +15,15 @@ function uuidPattern(value: unknown): string {
   return value;
 }
 
+type EventResolver = (slug: unknown) => Promise<string>;
+
 /**
  * Middleware handler for photo endpoints that require participant authentication.
  * Validates the event exists and the user is a valid participant.
  */
 function participantHandler(
   auth: AuthService,
+  resolveEventId: EventResolver,
   fn: (req: Request, res: Response, user: AuthUser, eventId: string) => Promise<void>
 ) {
   return async (req: Request, res: Response) => {
@@ -30,8 +33,9 @@ function participantHandler(
       if (!authorization?.startsWith("Bearer ") || !authorization.slice(7).trim()) {
         throw new AuthError(401, "Please sign in.");
       }
-      const eventId = uuidPattern(req.params.eventId);
-      const user = await auth.currentUser(authorization.slice(7).trim(), eventId);
+      const slug = String(req.params.eventId);
+      const user = await auth.currentUser(authorization.slice(7).trim(), slug);
+      const eventId = await resolveEventId(slug);
       await fn(req, res, user, eventId);
     } catch (error) {
       if (error instanceof AuthError || error instanceof PhotoError) {
@@ -56,12 +60,26 @@ async function getImageMetadata(_buffer: Buffer): Promise<{ width: number; heigh
 }
 
 export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService) {
+  // The URL carries the event's share slug (or, for direct API callers, its UUID).
+  const resolveEventId: EventResolver = async (value) => {
+    if (typeof value !== "string" || !value) throw new PhotoError(404, "Event not found.");
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+    const { data, error } = await supabase
+      .from("events")
+      .select("id")
+      .eq(uuid ? "id" : "share_slug", value)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new PhotoError(404, "Event not found.");
+    return data.id as string;
+  };
+
   /**
    * POST /events/:eventId/photos
    * Upload a photo to an event's gallery.
    * Requires participant to be signed in for that event.
    */
-  const uploadPhoto = participantHandler(auth, async (req, res, user, eventId) => {
+  const uploadPhoto = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
     // Get the file from multipart form data
     if (!req.file) throw new PhotoError(400, "No photo file provided.");
 
@@ -187,7 +205,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
   const listPhotos = async (req: Request, res: Response) => {
     res.set("Cache-Control", "no-store");
     try {
-      const eventId = uuidPattern(req.params.eventId);
+      const eventId = await resolveEventId(req.params.eventId);
       const includeHidden = req.query.includeHidden === "true";
 
       // Build query - always exclude removed photos, optionally exclude hidden
@@ -265,7 +283,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
    * DELETE /events/:eventId/photos/:photoId
    * Remove a photo from the gallery (admin only).
    */
-  const deletePhoto = participantHandler(auth, async (req, res, user, eventId) => {
+  const deletePhoto = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
     // For now, we'll allow this, but in a full implementation this should
     // check if the user is an admin or organizer for this event
     const photoId = uuidPattern(req.params.photoId);
@@ -308,7 +326,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
    * PATCH /events/:eventId/photos/:photoId
    * Hide or show a photo (admin only).
    */
-  const setPhotoHidden = participantHandler(auth, async (req, res, user, eventId) => {
+  const setPhotoHidden = participantHandler(auth, resolveEventId, async (req, res, user, eventId) => {
     const photoId = uuidPattern(req.params.photoId);
     const hidden = req.body?.hidden;
 
