@@ -1,7 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { createPhotoHandlers } from "./photoController.js";
-import type { AuthService, AuthUser } from "./authController.js";
+import { describe, it, expect } from "vitest";
 
 describe("Photo upload feature", () => {
   it("requires authentication token", async () => {
