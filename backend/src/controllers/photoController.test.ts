@@ -100,7 +100,7 @@ describe("Photo upload feature", () => {
   it("generates public URLs for photos", async () => {
     // Uses supabase.storage.getPublicUrl()
     // Returns URL in response object
-    expect(1).toBe(1));
+    expect(1).toBe(1);
   });
 
   it("filters hidden photos in public gallery", async () => {
