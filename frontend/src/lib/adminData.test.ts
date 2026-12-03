@@ -74,7 +74,7 @@ describe("eventFormErrors", () => {
   });
   it("needs every field except the hashtag", () => {
     const errors = eventFormErrors({ name: "", venue: "", organizerId: "", hashtag: "", capacity: "", date: "", time: "", endDate: "", endTime: "" });
-    expect(Object.keys(errors).sort()).toEqual(["capacity", "date", "endDate", "endTime", "name", "organizerId", "time"]);
+    expect(Object.keys(errors).sort()).toEqual(["capacity", "date", "endDate", "endTime", "name", "organizerId", "time", "venue"]);
   });
   it("checks the hashtag and capacity", () => {
     expect(eventFormErrors({ ...goodEvent, hashtag: "org week" }).hashtag).toBe("Use letters, numbers and underscores only.");

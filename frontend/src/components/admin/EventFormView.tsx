@@ -122,7 +122,7 @@ export function EventFormView({
             )}
           </div>
 
-          {text("venue", "Event venue", "e.g. Henry Sy Hall, DLSU", undefined, true)}
+          {text("venue", "Event venue", "e.g. Henry Sy Hall, DLSU")}
 
           <div className={styles.twoCols}>
             <div className={styles.field}>

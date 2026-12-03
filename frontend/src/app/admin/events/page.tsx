@@ -69,18 +69,21 @@ export default function ManageEventsPage() {
           <SearchIcon />
           <input type="search" placeholder="Search events, venues or organizers" aria-label="Search events" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
+        <Link href={withFrom("/admin/events/create", here)} className={styles.btn}>
+          + Create event
+        </Link>
       </div>
 
       {!loading && !loadError && (shown.length === 0 ? (
-        <p className={styles.empty}>
-          {query
-            ? "No events match your search."
-            : tab === "past"
-              ? "No past events yet. Events show up here once they end."
-              : tab === "archived"
-                ? "No archived events."
-                : <>No current events. <Link href={withFrom("/admin/events/create", here)}>Create an event</Link></>}
-        </p>
+        tab === "past" ? (
+          <p className={styles.empty}>No past events yet. Events show up here once they end.</p>
+        ) : tab === "archived" ? (
+          <p className={styles.empty}>No archived events.</p>
+        ) : query ? (
+          <p className={styles.empty}>No events match your search.</p>
+        ) : (
+          <p className={styles.empty}>No current events. Create one to get started.</p>
+        )
       ) : (
         <div className={styles.grid} role="tabpanel">
           {shown.map((e) => {

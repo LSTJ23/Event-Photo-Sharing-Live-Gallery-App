@@ -277,6 +277,7 @@ export type FormErrors<T> = Partial<Record<keyof T, string>>;
 export function eventFormErrors(form: EventForm, minCapacity = 1): FormErrors<EventForm> {
   const errors: FormErrors<EventForm> = {};
   if (!form.name.trim()) errors.name = "Enter the event name.";
+  if (!form.venue.trim()) errors.venue = "Enter the venue.";
   if (!form.organizerId) errors.organizerId = "Choose who will organize this event.";
   if (form.hashtag.trim().replace(/^#/, "") && !/^#?[A-Za-z0-9_]+$/.test(form.hashtag.trim()))
     errors.hashtag = "Use letters, numbers and underscores only.";
