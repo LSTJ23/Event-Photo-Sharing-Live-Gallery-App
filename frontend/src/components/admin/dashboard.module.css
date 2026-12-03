@@ -759,6 +759,10 @@
   white-space: nowrap;
 }
 
+.pastActions svg {
+  flex: none;
+}
+
 .btnDangerText {
   border-color: #f3c4c5;
   color: var(--bad);
