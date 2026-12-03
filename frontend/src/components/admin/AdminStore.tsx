@@ -19,6 +19,8 @@ export interface OrganizerCreationModal {
   person: string;
   email: string;
   temporaryPassword: string;
+  /** created: a new account. reset: a new temporary password for an existing one. */
+  kind?: "created" | "reset";
 }
 
 interface AdminStore {
@@ -37,7 +39,8 @@ interface AdminStore {
   createOrganizer: (form: UserForm) => Promise<void>;
   updateOrganizer: (id: string, form: UserForm) => Promise<void>;
   deleteOrganizer: (id: string) => Promise<void>;
-  resendInvite: (id: string) => void;
+  /** New temporary password for an organizer (their old password stops working). */
+  resetOrganizerPassword: (id: string) => Promise<void>;
   closeOrganizerCreationModal: () => void;
   /** Past events: tuck away, bring back, or delete for good. */
   archiveEvent: (id: string) => void;
@@ -134,6 +137,16 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
       },
 
       createOrganizer: async (form) => {
+        if (mockMode) {
+          // Demo only: the real temporary password comes from the server.
+          const organizer: Organizer = {
+            id: `org-${Date.now()}`, org: form.org.trim(), person: form.person.trim(),
+            email: form.email.trim().toLowerCase(), status: "invited"
+          };
+          setOrganizers((all) => [...all, organizer]);
+          setOrganizerCreationModal({ person: organizer.person, email: organizer.email, temporaryPassword: "Demo-7Kq2x9P!" });
+          return;
+        }
         const organizerData = await adminApi.createOrganizer(form);
         const organizer: Organizer = {
           id: organizerData.id,
@@ -150,6 +163,11 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         });
       },
       updateOrganizer: async (id, form) => {
+        if (mockMode) {
+          setOrganizers((all) => all.map((o) => (o.id === id ? { ...o, org: form.org.trim(), person: form.person.trim() } : o)));
+          notify("Changes saved");
+          return;
+        }
         try {
           const updated = await adminApi.updateOrganizer(id, form);
           setOrganizers((all) =>
@@ -162,6 +180,11 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         }
       },
       deleteOrganizer: async (id) => {
+        if (mockMode) {
+          setOrganizers((all) => all.filter((o) => o.id !== id));
+          notify("Organizer deleted");
+          return;
+        }
         try {
           await adminApi.deleteOrganizer(id);
           setOrganizers((all) => all.filter((o) => o.id !== id));
@@ -171,9 +194,13 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           throw error;
         }
       },
-      resendInvite: (id) => {
-        const o = getOrganizer(id);
-        if (o) notify(`Invite sent again to ${o.email}`);
+      resetOrganizerPassword: async (id) => {
+        const organizer = getOrganizer(id);
+        if (!organizer) return;
+        // Demo only: the real temporary password comes from the server.
+        const temporaryPassword = mockMode ? "Demo-R3set8w!" : (await adminApi.resetOrganizerPassword(id)).temporaryPassword;
+        setOrganizers((all) => all.map((o) => (o.id === id ? { ...o, status: "invited" } : o)));
+        setOrganizerCreationModal({ person: organizer.person, email: organizer.email, temporaryPassword, kind: "reset" });
       },
       closeOrganizerCreationModal: () => {
         setOrganizerCreationModal(null);

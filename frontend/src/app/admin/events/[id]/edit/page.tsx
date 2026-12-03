@@ -30,7 +30,7 @@ export default function EditEventPage() {
   }
 
   return (
-    <div className={`${styles.centered} ${styles.centeredWide}`}>
+    <div className={styles.centered}>
       <PageHeader title="Edit Event" back={back} subtitle={event.name} />
       <EventFormView
         initial={{

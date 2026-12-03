@@ -33,7 +33,7 @@ const goodEvent: EventForm = {
 };
 
 describe("getStats", () => {
-  it("counts events, live events and organizers who accepted their invite", () => {
+  it("counts events, live events and organizers who have logged in", () => {
     expect(getStats(initialAdminEvents, initialOrganizers)).toEqual({ totalEvents: 3, activeEvents: 1, activeUsers: 2 });
   });
 });
@@ -108,7 +108,7 @@ describe("needsAttention", () => {
     const full = { ...initialAdminEvents[0], capacity: 50 }; // 48 of 50
     const items = needsAttention([full, initialAdminEvents[1]], initialOrganizers, initialAdminReports);
     expect(items.map((i) => i.kind)).toEqual(["reports", "nearlyFull", "noTime", "invite"]);
-    expect(items[0].title).toBe("3 reported photos in DLSU CSO Event waiting for Org 1");
+    expect(items[0].title).toBe("3 reported photos in DLSU CSO Event waiting for review");
     expect(items[1].title).toBe("DLSU CSO Event is 96% full");
     expect(items[2].title).toBe("Event 2 has no start time");
   });

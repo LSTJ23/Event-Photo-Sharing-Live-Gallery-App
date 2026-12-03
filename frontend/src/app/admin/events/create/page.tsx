@@ -20,8 +20,8 @@ export default function CreateEventPage() {
   };
 
   return (
-    <div className={`${styles.centered} ${styles.centeredWide}`}>
-      <PageHeader title="Create Event" back={back} subtitle="Assign an active organizer. Email invitations are not yet available." />
+    <div className={styles.centered}>
+      <PageHeader title="Create Event" back={back} subtitle="Set up the event and choose the organizer who will run it." />
       <EventFormView
         initial={emptyEventForm}
         submitLabel="Create event"

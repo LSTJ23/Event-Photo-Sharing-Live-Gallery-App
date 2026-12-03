@@ -136,7 +136,7 @@ export default function AdminGalleryPage() {
       <PageHeader
         title={event.name}
         back={back}
-        subtitle={`${formatWhen(event.date, event.time, event.endDate, event.endTime)} · ${event.venue}${org ? ` · ${org.org}` : ""}`}
+        subtitle={[formatWhen(event.date, event.time, event.endDate, event.endTime), event.venue, org?.org].filter(Boolean).join(" · ")}
       />
 
       <div className={styles.galleryActions}>
