@@ -138,6 +138,16 @@ export async function updateOrganizer(id: string, form: UserForm): Promise<Organ
   });
 }
 
+/**
+ * TODO (backend): POST /api/admin/organizers/:id/reset-password (admins only).
+ * Makes a new temporary password, sets the organizer's password to it, sets
+ * must_change_password = true, and returns { temporaryPassword }. The admin
+ * sees it once; the organizer must change it at their next login.
+ */
+export async function resetOrganizerPassword(id: string): Promise<{ temporaryPassword: string }> {
+  return request<{ temporaryPassword: string }>(`/api/admin/organizers/${encodeURIComponent(id)}/reset-password`, { method: "POST" });
+}
+
 export async function deleteOrganizer(id: string): Promise<void> {
   await request<void>(`/api/admin/organizers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

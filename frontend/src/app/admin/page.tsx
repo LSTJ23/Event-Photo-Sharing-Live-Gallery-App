@@ -24,7 +24,7 @@ function Shortcut({ href, icon, label, hint, light }: { href: string; icon: Reac
 
 /** Admin home: shortcuts to events and users, and a quick look at the report numbers. */
 export default function AdminHomePage() {
-  const { events, organizers, reports, getEvent, getOrganizer, resendInvite } = useAdminStore();
+  const { events, organizers, reports, getEvent, getOrganizer } = useAdminStore();
   // The event whose waiting reported photos are open in the popup.
   const [viewing, setViewing] = useState<string | null>(null);
   const viewingReports = reports.filter((r) => r.eventId === viewing && r.state === "waiting").sort((a, b) => b.count - a.count);
@@ -35,6 +35,16 @@ export default function AdminHomePage() {
     const event = getEvent(eventId);
     const org = event && getOrganizer(event.organizerId);
     if (event && org) window.location.assign(`mailto:${org.email}?subject=${encodeURIComponent(`Reported photos in ${event.name}`)}`);
+  };
+
+  // Organizer still on their temporary password: email them a reminder to log in.
+  // (The password itself was shown only once, when the account was made.)
+  const remindLogin = (organizerId: string) => {
+    const org = getOrganizer(organizerId);
+    if (!org) return;
+    const subject = "Log in to Event Photo Sharing";
+    const body = `Hi ${org.person},\n\nPlease log in at ${window.location.origin}/portal with this email and the temporary password I sent you. You'll be asked to set your own password.`;
+    window.location.assign(`mailto:${org.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
   };
 
   const icon = (item: AttentionItem) => {
@@ -69,8 +79,8 @@ export default function AdminHomePage() {
         </Link>
       );
     return (
-      <button type="button" className={small} onClick={() => resendInvite(item.id)}>
-        Resend invite
+      <button type="button" className={small} onClick={() => remindLogin(item.id)}>
+        Send reminder
       </button>
     );
   };
@@ -137,7 +147,7 @@ export default function AdminHomePage() {
         </div>
         <div className={styles.stats}>
           <div className={styles.stat}>
-            <div className={styles.statLabel}>Waiting for organizer</div>
+            <div className={styles.statLabel}>Waiting for review</div>
             <div className={styles.statValue}>{stats.waiting}</div>
           </div>
           <div className={styles.stat}>

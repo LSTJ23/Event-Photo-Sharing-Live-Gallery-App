@@ -21,7 +21,7 @@ export default function CreateUserPage() {
 
   return (
     <div className={styles.centered}>
-      <PageHeader title="Create User" back={back} subtitle="Add an event organizer. You can then assign them to events." />
+      <PageHeader title="Create User" back={back} subtitle="Add an event organizer. A temporary password is made for them when you create the account. You'll see it once, so you can send it to them." />
       <UserFormView
         initial={{ org: "", person: "", email: "" }}
         submitLabel="Create user"
