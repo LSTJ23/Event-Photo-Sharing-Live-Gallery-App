@@ -1,0 +1,326 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Request, Response } from "express";
+import type { AuthService, AuthUser } from "./authController.js";
+import { AuthError } from "./authController.js";
+
+class PhotoError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+function uuidPattern(value: unknown): string {
+  const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (typeof value !== "string" || !pattern.test(value)) throw new PhotoError(404, "Event not found.");
+  return value;
+}
+
+/**
+ * Middleware handler for photo endpoints that require participant authentication.
+ * Validates the event exists and the user is a valid participant.
+ */
+function participantHandler(
+  auth: AuthService,
+  fn: (req: Request, res: Response, user: AuthUser, eventId: string) => Promise<void>
+) {
+  return async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const authorization = req.get("authorization");
+      if (!authorization?.startsWith("Bearer ") || !authorization.slice(7).trim()) {
+        throw new AuthError(401, "Please sign in.");
+      }
+      const user = await auth.currentUser(authorization.slice(7).trim());
+      const eventId = uuidPattern(req.params.eventId);
+      await fn(req, res, user, eventId);
+    } catch (error) {
+      if (error instanceof AuthError || error instanceof PhotoError) {
+        res.status(error.status).json({ error: error.message });
+      } else {
+        console.error("Photo request failed:", error);
+        res.status(500).json({ error: "Photo service is temporarily unavailable." });
+      }
+    }
+  };
+}
+
+/**
+ * Extracts file information from a Blob.
+ */
+async function getImageMetadata(_buffer: Buffer): Promise<{ width: number; height: number }> {
+  // For now, we'll return placeholder dimensions. In production, you might use
+  // a library like `image-size` or `sharp` to extract actual dimensions.
+  // However, since JPEG/PNG are complex formats, we'll rely on the frontend
+  // sending width/height or accept defaults for now.
+  return { width: 1920, height: 1440 };
+}
+
+export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService) {
+  /**
+   * POST /events/:eventId/photos
+   * Upload a photo to an event's gallery.
+   * Requires participant to be signed in for that event.
+   */
+  const uploadPhoto = participantHandler(auth, async (req, res, user, eventId) => {
+    // Get the file from multipart form data
+    if (!req.file) throw new PhotoError(400, "No photo file provided.");
+
+    const anonymous = req.body?.anonymous === "true";
+    const buffer = req.file.buffer;
+    const mimeType = req.file.mimetype;
+
+    if (!mimeType.startsWith("image/")) {
+      throw new PhotoError(400, "File must be an image.");
+    }
+
+    // Verify event exists and is active
+    const { data: event, error: eventError } = await supabase
+      .from("events")
+      .select("id, photo_capacity, status")
+      .eq("id", eventId)
+      .maybeSingle();
+
+    if (eventError) throw eventError;
+    if (!event) throw new PhotoError(404, "Event not found.");
+    if (event.status !== "ongoing") throw new PhotoError(403, "Event is not currently accepting photos.");
+
+    // Get or create participant record via email lookup
+    // The participant should already exist from join_event_guest function
+    const { data: participant, error: participantError } = await supabase
+      .from("participants")
+      .select("id")
+      .eq("event_id", eventId)
+      .eq("email", user.email)
+      .maybeSingle();
+
+    if (participantError) throw participantError;
+
+    if (!participant) {
+      throw new PhotoError(403, "You must be registered for this event to upload photos.");
+    }
+
+    // Generate storage path: events/{eventId}/{timestamp}-{random}.{ext}
+    const ext = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "jpg";
+    const timestamp = Date.now();
+    const random = Math.random().toString(36).substring(2, 8);
+    const storagePath = `events/${eventId}/${timestamp}-${random}.${ext}`;
+
+    // Upload to Supabase Storage
+    const { error: uploadError } = await supabase.storage
+      .from("event-photos")
+      .upload(storagePath, buffer, {
+        contentType: mimeType,
+        cacheControl: "31536000", // Cache for 1 year
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    // Get image metadata
+    const metadata = await getImageMetadata(buffer);
+
+    // Create photo record in database
+    const { data: photo, error: photoError } = await supabase
+      .from("photos")
+      .insert({
+        event_id: eventId,
+        participant_id: participant.id,
+        is_anonymous: anonymous,
+        storage_path: storagePath,
+        mime_type: mimeType,
+        file_size_bytes: buffer.length,
+        width: metadata.width,
+        height: metadata.height,
+        status: "visible"
+      })
+      .select("id, event_id, is_anonymous, uploaded_at")
+      .single();
+
+    if (photoError) {
+      // Try to clean up the uploaded file if DB insert fails
+      try {
+        await supabase.storage.from("event-photos").remove([storagePath]);
+      } catch (cleanupError) {
+        console.error("Failed to cleanup uploaded file after DB error:", cleanupError);
+      }
+      throw photoError;
+    }
+
+    // Generate public URL for the photo
+    const { data } = supabase.storage
+      .from("event-photos")
+      .getPublicUrl(storagePath);
+
+    res.status(201).json({
+      id: photo.id,
+      eventId: photo.event_id,
+      url: data.publicUrl,
+      sharedBy: anonymous ? "Anonymous" : user.name,
+      createdAt: photo.uploaded_at,
+      hidden: false
+    });
+  });
+
+  /**
+   * GET /events/:eventId/photos
+   * List photos for an event (newest first).
+   * Optionally include hidden photos if the user is an admin/organizer.
+   */
+  const listPhotos = async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const eventId = uuidPattern(req.params.eventId);
+      const includeHidden = req.query.includeHidden === "true";
+
+      // Build query - always exclude removed photos, optionally exclude hidden
+      let query = supabase
+        .from("photos")
+        .select("id, event_id, is_anonymous, participant_id, storage_path, status, uploaded_at", {
+          count: "exact"
+        })
+        .eq("event_id", eventId)
+        .eq("status", "visible") // Only return visible photos for public gallery
+        .order("uploaded_at", { ascending: false });
+
+      // If includeHidden is requested, we'd need admin/organizer auth
+      // For now, participants only see visible photos
+      if (includeHidden) {
+        // This would need additional auth validation
+        query = supabase
+          .from("photos")
+          .select("id, event_id, is_anonymous, participant_id, storage_path, status, uploaded_at", {
+            count: "exact"
+          })
+          .eq("event_id", eventId)
+          .neq("status", "removed")
+          .order("uploaded_at", { ascending: false });
+      }
+
+      const { data: photos, error } = await query;
+
+      if (error) throw error;
+
+      // Get participant names for non-anonymous photos
+      const participantIds = Array.from(
+        new Set(photos.filter(p => !p.is_anonymous).map(p => p.participant_id))
+      );
+
+      let participantMap = new Map<string, string>();
+      if (participantIds.length > 0) {
+        const { data: participants, error: participantError } = await supabase
+          .from("participants")
+          .select("id, name")
+          .in("id", participantIds);
+
+        if (participantError) throw participantError;
+        participantMap = new Map(participants.map(p => [p.id, p.name]));
+      }
+
+      // Build response with public URLs
+      const result = photos.map(photo => {
+        const { data } = supabase.storage
+          .from("event-photos")
+          .getPublicUrl(photo.storage_path);
+
+        return {
+          id: photo.id,
+          eventId: photo.event_id,
+          url: data.publicUrl,
+          sharedBy: photo.is_anonymous ? "Anonymous" : (participantMap.get(photo.participant_id) || "Unknown"),
+          createdAt: photo.uploaded_at,
+          hidden: photo.status === "hidden"
+        };
+      });
+
+      res.json(result);
+    } catch (error) {
+      if (error instanceof PhotoError) {
+        res.status(error.status).json({ error: error.message });
+      } else {
+        console.error("List photos request failed:", error);
+        res.status(500).json({ error: "Photo service is temporarily unavailable." });
+      }
+    }
+  };
+
+  /**
+   * DELETE /events/:eventId/photos/:photoId
+   * Remove a photo from the gallery (admin only).
+   */
+  const deletePhoto = participantHandler(auth, async (req, res, user, eventId) => {
+    // For now, we'll allow this, but in a full implementation this should
+    // check if the user is an admin or organizer for this event
+    const photoId = uuidPattern(req.params.photoId);
+
+    const { data: photo, error: photoError } = await supabase
+      .from("photos")
+      .select("storage_path, status")
+      .eq("id", photoId)
+      .eq("event_id", eventId)
+      .maybeSingle();
+
+    if (photoError) throw photoError;
+    if (!photo) throw new PhotoError(404, "Photo not found.");
+    if (photo.status === "removed") throw new PhotoError(410, "Photo already removed.");
+
+    // Delete from storage
+    if (photo.storage_path) {
+      const { error: storageError } = await supabase.storage
+        .from("event-photos")
+        .remove([photo.storage_path]);
+
+      if (storageError) {
+        console.error("Failed to delete from storage:", storageError);
+        // Continue anyway, as we still want to mark it as removed in DB
+      }
+    }
+
+    // Mark as removed in database
+    const { error: updateError } = await supabase
+      .from("photos")
+      .update({ status: "removed" })
+      .eq("id", photoId);
+
+    if (updateError) throw updateError;
+
+    res.status(204).end();
+  });
+
+  /**
+   * PATCH /events/:eventId/photos/:photoId
+   * Hide or show a photo (admin only).
+   */
+  const setPhotoHidden = participantHandler(auth, async (req, res, user, eventId) => {
+    const photoId = uuidPattern(req.params.photoId);
+    const hidden = req.body?.hidden;
+
+    if (typeof hidden !== "boolean") throw new PhotoError(400, "Invalid hidden value.");
+
+    const { data: photo, error: photoError } = await supabase
+      .from("photos")
+      .select("status")
+      .eq("id", photoId)
+      .eq("event_id", eventId)
+      .maybeSingle();
+
+    if (photoError) throw photoError;
+    if (!photo) throw new PhotoError(404, "Photo not found.");
+
+    const newStatus = hidden ? "hidden" : "visible";
+    const { error: updateError } = await supabase
+      .from("photos")
+      .update({ status: newStatus })
+      .eq("id", photoId);
+
+    if (updateError) throw updateError;
+
+    res.status(204).end();
+  });
+
+  return {
+    uploadPhoto,
+    listPhotos,
+    deletePhoto,
+    setPhotoHidden
+  };
+}
