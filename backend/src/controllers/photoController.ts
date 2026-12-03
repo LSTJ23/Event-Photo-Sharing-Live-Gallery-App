@@ -76,7 +76,7 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
     // Verify event exists and is active
     const { data: event, error: eventError } = await supabase
       .from("events")
-      .select("id, photo_capacity, status")
+      .select("id, photo_capacity, start_at, end_at")
       .eq("id", eventId)
       .maybeSingle();
 
@@ -85,7 +85,14 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
       throw eventError;
     }
     if (!event) throw new PhotoError(404, "Event not found.");
-    if (event.status !== "ongoing") throw new PhotoError(403, "Event is not currently accepting photos.");
+
+    // Calculate event status dynamically based on current time
+    const now = new Date();
+    const startTime = new Date(event.start_at);
+    const endTime = new Date(event.end_at);
+    const isOngoing = now >= startTime && now <= endTime;
+
+    if (!isOngoing) throw new PhotoError(403, "Event is not currently accepting photos.");
 
     // Get or create participant record via email lookup
     // The participant should already exist from join_event_guest function
