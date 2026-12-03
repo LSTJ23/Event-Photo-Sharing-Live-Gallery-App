@@ -7,6 +7,7 @@ import { createReportHandlers } from "./controllers/reportController.js";
 import { createPhotoHandlers } from "./controllers/photoController.js";
 import { checkSupabaseDatabase } from "./supabase.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminAnalyticsHandlers } from "./controllers/adminAnalyticsController.js";
 import { createAnalyticsHandlers } from "./controllers/analyticsController.js";
 
 export interface Database {
@@ -73,6 +74,8 @@ export function createApp(
 
   if (services.supabase && services.auth) {
     const events = createEventHandlers(services.supabase, services.auth);
+    const adminAnalytics = createAdminAnalyticsHandlers(services.supabase, services.auth);
+    app.get("/api/admin/analytics", adminAnalytics.adminAnalytics);
     const analytics = createAnalyticsHandlers(services.supabase, services.auth);
     app.get("/api/organizer/events/:slug/analytics", analytics.organizerEventAnalytics);
     app.post("/api/admin/events", events.createEvent);
