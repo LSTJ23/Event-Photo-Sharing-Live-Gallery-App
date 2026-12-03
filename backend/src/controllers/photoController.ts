@@ -17,6 +17,8 @@ function uuidPattern(value: unknown): string {
 
 type EventResolver = (slug: unknown) => Promise<string>;
 
+const SIGNED_URL_SECONDS = 60 * 60 * 24;
+
 /**
  * Middleware handler for photo endpoints that require participant authentication.
  * Validates the event exists and the user is a valid participant.
@@ -183,14 +185,15 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
     }
 
     // Generate public URL for the photo
-    const { data } = supabase.storage
+    const { data: signed, error: signError } = await supabase.storage
       .from("event-photos")
-      .getPublicUrl(storagePath);
+      .createSignedUrl(storagePath, SIGNED_URL_SECONDS);
+    if (signError) throw signError;
 
     res.status(201).json({
       id: photo.id,
       eventId: photo.event_id,
-      url: data.publicUrl,
+      url: signed.signedUrl,
       sharedBy: anonymous ? "Anonymous" : user.name,
       createdAt: photo.uploaded_at,
       hidden: false
@@ -252,16 +255,24 @@ export function createPhotoHandlers(supabase: SupabaseClient, auth: AuthService)
         participantMap = new Map(participants.map(p => [p.id, p.name]));
       }
 
-      // Build response with public URLs
-      const result = photos.map(photo => {
-        const { data } = supabase.storage
+      // Signed URLs work whether or not the bucket is public
+      const paths = photos.map(photo => photo.storage_path as string);
+      const urlByPath = new Map<string, string>();
+      if (paths.length) {
+        const { data: signed, error: signError } = await supabase.storage
           .from("event-photos")
-          .getPublicUrl(photo.storage_path);
+          .createSignedUrls(paths, SIGNED_URL_SECONDS);
+        if (signError) throw signError;
+        for (const entry of signed ?? []) {
+          if (entry.path && entry.signedUrl) urlByPath.set(entry.path, entry.signedUrl);
+        }
+      }
 
+      const result = photos.map(photo => {
         return {
           id: photo.id,
           eventId: photo.event_id,
-          url: data.publicUrl,
+          url: urlByPath.get(photo.storage_path) ?? "",
           sharedBy: photo.is_anonymous ? "Anonymous" : (participantMap.get(photo.participant_id) || "Unknown"),
           createdAt: photo.uploaded_at,
           hidden: photo.status === "hidden"
