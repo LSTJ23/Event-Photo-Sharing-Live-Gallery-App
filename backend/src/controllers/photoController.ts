@@ -30,8 +30,8 @@ function participantHandler(
       if (!authorization?.startsWith("Bearer ") || !authorization.slice(7).trim()) {
         throw new AuthError(401, "Please sign in.");
       }
-      const user = await auth.currentUser(authorization.slice(7).trim());
       const eventId = uuidPattern(req.params.eventId);
+      const user = await auth.currentUser(authorization.slice(7).trim(), eventId);
       await fn(req, res, user, eventId);
     } catch (error) {
       if (error instanceof AuthError || error instanceof PhotoError) {
