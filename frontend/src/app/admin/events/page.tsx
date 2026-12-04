@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DownloadPhotosButton } from "@/components/DownloadPhotosButton";
 import { ShareLinkModal } from "@/components/ShareLinkModal";
 import { useOrigin } from "@/components/useOrigin";
-import { ArchiveIcon, CalendarIcon, RestoreIcon, SearchIcon, TrashIcon } from "@/components/icons";
+import { ArchiveIcon, CalendarIcon, GalleryIcon, RestoreIcon, SearchIcon, TrashIcon } from "@/components/icons";
 import { PageHeader } from "@/components/admin/AdminShell";
 import { useFrom, useHere, withFrom } from "@/components/admin/useBackTo";
 import { useAdminStore } from "@/components/admin/AdminStore";
@@ -49,11 +49,6 @@ export default function ManageEventsPage() {
       <PageHeader
         title="Manage Events"
         back={from}
-        action={
-          <Link href={withFrom("/admin/events/create", here)} className={styles.btnDark}>
-            + Create event
-          </Link>
-        }
       />
       {loading && <p role="status">Loading events...</p>}
       {loadError && <p className={styles.error} role="alert">{loadError}</p>}
@@ -74,18 +69,21 @@ export default function ManageEventsPage() {
           <SearchIcon />
           <input type="search" placeholder="Search events, venues or organizers" aria-label="Search events" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
+        <Link href={withFrom("/admin/events/create", here)} className={styles.btn}>
+          + Create event
+        </Link>
       </div>
 
       {!loading && !loadError && (shown.length === 0 ? (
-        <p className={styles.empty}>
-          {query
-            ? "No events match your search."
-            : tab === "past"
-              ? "No past events yet. Events show up here once they end."
-              : tab === "archived"
-                ? "No archived events."
-                : "No current events. Create one to get started."}
-        </p>
+        tab === "past" ? (
+          <p className={styles.empty}>No past events yet. Events show up here once they end.</p>
+        ) : tab === "archived" ? (
+          <p className={styles.empty}>No archived events.</p>
+        ) : query ? (
+          <p className={styles.empty}>No events match your search.</p>
+        ) : (
+          <p className={styles.empty}>No current events. Create one to get started.</p>
+        )
       ) : (
         <div className={styles.grid} role="tabpanel">
           {shown.map((e) => {
@@ -115,8 +113,7 @@ export default function ManageEventsPage() {
                   <span className={styles.itemMeta}>
                     {formatWhen(e.date, e.time, e.endDate, e.endTime)}
                     <br />
-                    {e.venue}
-                    {e.hashtag && ` · #${e.hashtag}`}
+                    {[e.venue, e.hashtag && `#${e.hashtag}`].filter(Boolean).join(" · ")}
                     <br />
                     {org ? `${org.org} · ` : ""}
                     {e.photoCount} / {e.capacity} photos
@@ -136,12 +133,13 @@ export default function ManageEventsPage() {
                   ) : (
                     <div className={styles.pastActions}>
                       <Link href={to(`/admin/events/${e.id}/gallery`)} className={`${styles.btn} ${styles.small}`}>
-                        Gallery
+                        <GalleryIcon size={15} /> Gallery
                       </Link>
                       <DownloadPhotosButton
                         eventId={e.id}
                         eventName={e.name}
-                        label="Download photos"
+                        label="Download"
+                        title={`Download all photos from ${e.name}`}
                         className={`${styles.btn} ${styles.small}`}
                         onDone={notify}
                       />

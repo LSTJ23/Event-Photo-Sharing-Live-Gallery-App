@@ -6,12 +6,13 @@ const noSubscribe = () => () => {};
 
 /**
  * The site's address, e.g. "https://eventgallery.com", for building links.
- * Empty while the page is first drawn on the server; filled in the browser.
+ * Can be overridden via NEXT_PUBLIC_APP_URL for staging/production deployments.
+ * Falls back to window.location.origin in the browser.
  */
 export function useOrigin(): string {
   return useSyncExternalStore(
     noSubscribe,
-    () => window.location.origin,
+    () => process.env.NEXT_PUBLIC_APP_URL || window.location.origin,
     () => ""
   );
 }

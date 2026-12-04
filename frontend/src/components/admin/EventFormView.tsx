@@ -19,6 +19,7 @@ export function EventFormView({
   submitLabel,
   cancelHref,
   minCapacity = 1,
+  isCreating = true,
   onSubmit
 }: {
   initial: EventForm;
@@ -26,6 +27,8 @@ export function EventFormView({
   cancelHref: string;
   /** Photos already shared; the limit can't go below this. */
   minCapacity?: number;
+  /** Whether this is a new event (true) or editing an existing event (false). */
+  isCreating?: boolean;
   onSubmit: (form: EventForm) => void | Promise<void>;
 }) {
   const { organizers, loading, loadError } = useAdminStore();
@@ -38,18 +41,18 @@ export function EventFormView({
   const setMany = (change: Partial<EventForm>) => {
     const next = { ...form, ...change };
     setForm(next);
-    if (tried) setErrors(eventFormErrors(next, minCapacity));
+    if (tried) setErrors(eventFormErrors(next, minCapacity, isCreating));
   };
   const set = (name: keyof EventForm, value: string) => setMany({ [name]: value });
 
-  const text = (name: keyof EventForm, label: string, placeholder: string, extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
+  const text = (name: keyof EventForm, label: string, placeholder: string, extra?: React.InputHTMLAttributes<HTMLInputElement>, optional = false) => (
     <div className={styles.field}>
       <label className={styles.label} htmlFor={`f-${name}`}>
-        {label} <span className={styles.required} aria-hidden="true">*</span>
+        {label} {optional ? <span className={styles.hint}>(optional)</span> : <span className={styles.required} aria-hidden="true">*</span>}
       </label>
       <input
         id={`f-${name}`}
-        required
+        required={!optional}
         className={styles.input}
         value={form[name]}
         placeholder={placeholder}
@@ -73,7 +76,7 @@ export function EventFormView({
       onSubmit={async (e) => {
         e.preventDefault();
         if (submitting || loading || loadError) return;
-        const found = eventFormErrors(form, minCapacity);
+        const found = eventFormErrors(form, minCapacity, isCreating);
         setErrors(found);
         setTried(true);
         if (Object.keys(found).length > 0) {
@@ -94,7 +97,6 @@ export function EventFormView({
       <div className={styles.formLayout}>
         <div className={styles.fields}>
           {text("name", "Event name", "e.g. Org Week 2026")}
-          {text("venue", "Event venue", "e.g. Henry Sy Hall, DLSU")}
 
           <div className={styles.field}>
             <label className={styles.label} htmlFor="f-organizerId">
@@ -110,9 +112,9 @@ export function EventFormView({
               onChange={(e) => set("organizerId", e.target.value)}
             >
               <option value="">Choose an organizer</option>
-              {organizers.filter((o) => o.status === "active").map((o) => (
+              {organizers.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.org} ({o.person})
+                  {o.org}
                 </option>
               ))}
             </select>
@@ -122,6 +124,8 @@ export function EventFormView({
               </p>
             )}
           </div>
+
+          {text("venue", "Event venue", "e.g. Henry Sy Hall, DLSU")}
 
           <div className={styles.twoCols}>
             <div className={styles.field}>

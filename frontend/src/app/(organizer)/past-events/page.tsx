@@ -62,7 +62,7 @@ function PastEvents() {
                     </Link>
                   </h2>
                   <p className={styles.pageSub}>
-                    {event.when} · {event.venue} · {event.photos.length} {event.photos.length === 1 ? "photo" : "photos"}
+                    {[event.when, event.venue, `${event.photos.length} ${event.photos.length === 1 ? "photo" : "photos"}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <span className={`${styles.status} ${styles.statusUpcoming}`}>{event.archived ? "Archived" : "Ended"}</span>
