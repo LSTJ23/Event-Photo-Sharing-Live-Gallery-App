@@ -147,6 +147,3 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
-
-# Real photos for the dummy data stay local; teammates get placeholders
-supabase/seed-photos/
