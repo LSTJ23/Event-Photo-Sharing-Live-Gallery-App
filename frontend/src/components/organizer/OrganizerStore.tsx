@@ -7,7 +7,7 @@ import {
   type OrganizerEvent,
   type PhotoReport
 } from "@/lib/organizerData";
-import { deleteOrganizerEvent, listOrganizerEvents, setOrganizerEventArchived } from "@/lib/organizerApi";
+import { deleteOrganizerEvent, listOrganizerEvents, setOrganizerEventArchived, getOrganizerEventAnalytics } from "@/lib/organizerApi";
 import { PHOTOS_ARE_MOCK, removePhotos } from "@/lib/api";
 import { listReports, reviewReport, toPhotoReport } from "@/lib/reportApi";
 import styles from "@/components/organizer.module.css";
@@ -61,6 +61,7 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
   const [loading, setLoading] = useState(!mockMode);
   const [loadError, setLoadError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const analyticsFetched = useRef<Set<string>>(new Set());
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -92,6 +93,38 @@ export function OrganizerStoreProvider({ children }: { children: React.ReactNode
       });
     return () => { active = false; };
   }, [mockMode, notify]);
+
+  // Fetch analytics for each event
+  useEffect(() => {
+    if (mockMode || events.length === 0 || loading) return;
+    let active = true;
+
+    const eventsNeedingAnalytics = events.filter((e) => !analyticsFetched.current.has(e.id));
+    if (eventsNeedingAnalytics.length === 0) return;
+
+    const fetchAnalytics = async () => {
+      const updatedEvents = await Promise.all(
+        events.map(async (event) => {
+          if (analyticsFetched.current.has(event.id)) {
+            return event;
+          }
+          try {
+            const hours = await getOrganizerEventAnalytics(event.id);
+            analyticsFetched.current.add(event.id);
+            return { ...event, hours };
+          } catch (error) {
+            console.error(`Could not load analytics for event ${event.id}:`, error);
+            return event;
+          }
+        })
+      );
+
+      if (active) setEvents(updatedEvents);
+    };
+
+    fetchAnalytics();
+    return () => { active = false; };
+  }, [mockMode, loading, events]);
 
   const markRead = useCallback(
     (reportId: string) =>
