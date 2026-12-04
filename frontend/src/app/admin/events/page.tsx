@@ -1,7 +1,8 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- photo URLs come from storage or blob: */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DownloadPhotosButton } from "@/components/DownloadPhotosButton";
 import { ShareLinkModal } from "@/components/ShareLinkModal";
@@ -13,6 +14,7 @@ import { useAdminStore } from "@/components/admin/AdminStore";
 import styles from "@/components/admin/dashboard.module.css";
 import { eventTab, formatWhen, matches, type AdminEvent, type EventTab } from "@/lib/adminData";
 import { shareLinkFor } from "@/lib/shareLink";
+import { listPhotos } from "@/lib/api";
 
 function StatusPill({ status }: { status: AdminEvent["status"] }) {
   if (status === "LIVE")
@@ -90,17 +92,7 @@ export default function ManageEventsPage() {
             const org = getOrganizer(e.organizerId);
             return (
               <article key={e.id} className={`${styles.item} ${styles.itemClickable}`}>
-                {e.covers.length > 0 ? (
-                  <div className={styles.cover} aria-hidden="true">
-                    {e.covers.map((c, i) => (
-                      <span key={i} style={{ background: c }} />
-                    ))}
-                  </div>
-                ) : (
-                  <div className={styles.coverEmpty} aria-hidden="true">
-                    <CalendarIcon />
-                  </div>
-                )}
+                <EventCover eventId={e.id} photoCount={e.photoCount} samples={e.covers} />
                 <div className={styles.itemBody}>
                   <div className={styles.itemTop}>
                     <h2 className={styles.itemTitle}>
@@ -197,5 +189,53 @@ export default function ManageEventsPage() {
         />
       )}
     </>
+  );
+}
+
+/**
+ * The strip of up to 4 photos at the top of an event card. Real events load
+ * their newest photos (hidden ones are left out); the sample data's colored
+ * squares are used as they are. No photos: a calendar placeholder.
+ */
+function EventCover({ eventId, photoCount, samples }: { eventId: string; photoCount: number; samples: string[] }) {
+  const [urls, setUrls] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (samples.length > 0 || photoCount === 0) return;
+    let cancelled = false;
+    listPhotos(eventId)
+      .then((photos) => {
+        if (!cancelled) setUrls(photos.slice(0, 4).map((p) => p.url));
+      })
+      .catch(() => {
+        /* keep the placeholder if photos can't be loaded */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, photoCount, samples.length]);
+
+  if (samples.length > 0) {
+    return (
+      <div className={styles.cover} aria-hidden="true">
+        {samples.map((c, i) => (
+          <span key={i} style={{ background: c }} />
+        ))}
+      </div>
+    );
+  }
+  if (urls.length > 0) {
+    return (
+      <div className={styles.cover} style={{ gridTemplateColumns: `repeat(${urls.length}, minmax(0, 1fr))` }} aria-hidden="true">
+        {urls.map((url) => (
+          <img key={url} src={url} alt="" className={styles.coverPhoto} loading="lazy" />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className={styles.coverEmpty} aria-hidden="true">
+      <CalendarIcon />
+    </div>
   );
 }
