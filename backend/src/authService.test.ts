@@ -39,17 +39,18 @@ describe("Supabase authentication service", () => {
       return Response.json({ name: "Original Name", email: "person@example.com" });
     }
     if (url.pathname.endsWith("/participant_sessions")) {
-      // If participant_sessions is queried but participantRow is null, return null
-      // This simulates: authenticated user with no session for this event
-      if (participantRow === null) return Response.json(null);
-      return Response.json(guestMembership);
+      // For currentUser query: returns participant_id if guestMembership exists
+      if (guestMembership === null) return Response.json(null);
+      return Response.json({ participant_id: "participant-1" });
     }
     if (url.pathname.endsWith("/staff_users")) {
       if (init?.method === "PATCH") return Response.json({ ...staffRow, must_change_password: false });
       return Response.json(staffRow);
     }
     if (url.pathname.endsWith("/participants")) {
-      return Response.json(participantRow);
+      // For currentUser query: returns name and email
+      if (participantRow === null) return Response.json(null);
+      return Response.json({ id: "participant-1", name: "Original Name", email: "person@example.com" });
     }
     throw new Error(`Unexpected request: ${url.pathname}`);
   });
