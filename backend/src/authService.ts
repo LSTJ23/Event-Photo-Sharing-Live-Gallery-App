@@ -134,27 +134,26 @@ export function createSupabaseAuthService(
       }
       if (!eventId) throw new AuthError(403, "An event is required.");
       const event = await findEvent(eventId);
-      if (user.is_anonymous) {
-        const { data, error } = await admin.from("participant_sessions")
-          .select("participants(name,email)")
-          .eq("event_id", event.id)
-          .eq("auth_user_id", user.id)
-          .order("last_joined_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (error) throw error;
-        if (!data?.participants) throw new AuthError(403, "Join this event first.");
-        const details = participantDetails(data.participants);
-        return { id: user.id, ...details, role: "participant", mustChangePassword: false };
-      }
-      const { data, error } = await admin.from("participants")
-        .select("name")
+      
+      // For both anonymous and authenticated participants, look up via participant_sessions
+      const { data, error } = await admin.from("participant_sessions")
+        .select("participant_id, participants!inner(name, email)")
         .eq("event_id", event.id)
         .eq("auth_user_id", user.id)
+        .order("last_joined_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
+      
       if (error) throw error;
-      if (!data) throw new AuthError(403, "Join this event first.");
-      return { id: user.id, name: data.name as string, email: user.email!, role: "participant", mustChangePassword: false };
+      if (!data?.participants) throw new AuthError(403, "Join this event first.");
+      
+      const details = participantDetails(data.participants);
+      return { 
+        id: user.id, 
+        ...details,
+        role: "participant", 
+        mustChangePassword: false 
+      };
     },
     async changePassword(token, password) {
       const user = await verifiedUser(token);
