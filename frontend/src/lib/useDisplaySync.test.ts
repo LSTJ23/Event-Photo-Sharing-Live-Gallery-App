@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useDisplaySync, useDisplayListener, type DisplaySyncState } from "./useDisplaySync";
 
-// Mock Supabase
-vi.mock("@supabase/supabase-js", () => {
+// Mock getSupabase from supabase.ts
+vi.mock("./supabase", () => {
   const mockChannel = {
     on: vi.fn().mockReturnThis(),
     subscribe: vi.fn().mockReturnThis(),
@@ -25,13 +25,13 @@ vi.mock("@supabase/supabase-js", () => {
           }),
         }),
       }),
-      upsert: vi.fn().mockResolvedValue({}),
+      upsert: vi.fn().mockResolvedValue({ data: null, error: null }),
     }),
     channel: vi.fn().mockReturnValue(mockChannel),
   };
 
   return {
-    createClient: vi.fn().mockReturnValue(mockSupabase),
+    getSupabase: vi.fn().mockReturnValue(mockSupabase),
   };
 });
 
