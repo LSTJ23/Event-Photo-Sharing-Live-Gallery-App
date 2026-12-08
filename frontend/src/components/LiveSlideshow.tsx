@@ -1,22 +1,50 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- photo URLs can be blob: or any storage host */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { useDisplayListener, type DisplaySyncState } from "@/lib/useDisplaySync";
 import type { Photo } from "@/lib/types";
 import styles from "./flow.module.css";
 
 /**
- * Cycles through the newest photos every 4 seconds; new uploads join on the
- * next refresh. Pass `className` to size it (e.g. a big projector view).
+ * Cycles through photos, synced with the presenter's display screen.
+ * If a presenter is controlling the display, shows what they're showing.
+ * If no presenter, cycles through the newest photos every 4 seconds.
+ * Pass `className` to size it (e.g. a big projector view).
  */
 export function LiveSlideshow({ photos, className }: { photos: Photo[]; className?: string }) {
+  const { eventId } = useParams<{ eventId?: string }>();
   const [index, setIndex] = useState(0);
+  const [displayState, setDisplayState] = useState<DisplaySyncState | null>(null);
   const recent = photos.slice(0, 20);
 
+  // Listen to display state changes from the presenter
+  const handleStateChange = useCallback(
+    (state: DisplaySyncState | null) => {
+      setDisplayState(state);
+      if (state?.currentPhotoId && recent.length > 0) {
+        // Find the photo in the recent list
+        const displayedIndex = recent.findIndex((p) => p.id === state.currentPhotoId);
+        if (displayedIndex !== -1) {
+          setIndex(displayedIndex);
+        }
+      }
+    },
+    [recent]
+  );
+
+  useDisplayListener(eventId || "", handleStateChange);
+
+  // Auto-advance if no presenter is controlling the display
   useEffect(() => {
+    if (displayState) {
+      // Presenter is controlling, don't auto-advance
+      return;
+    }
     const timer = setInterval(() => setIndex((i) => i + 1), 4000);
     return () => clearInterval(timer);
-  }, []);
+  }, [displayState]);
 
   const photo = recent[index % recent.length];
 
@@ -28,3 +56,5 @@ export function LiveSlideshow({ photos, className }: { photos: Photo[]; classNam
     </div>
   );
 }
+
+
