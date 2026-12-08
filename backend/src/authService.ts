@@ -139,6 +139,8 @@ export function createSupabaseAuthService(
           .select("participants(name,email)")
           .eq("event_id", event.id)
           .eq("auth_user_id", user.id)
+          .order("last_joined_at", { ascending: false })
+          .limit(1)
           .maybeSingle();
         if (error) throw error;
         if (!data?.participants) throw new AuthError(403, "Join this event first.");
