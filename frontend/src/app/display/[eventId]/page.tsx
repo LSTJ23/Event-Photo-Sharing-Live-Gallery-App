@@ -22,7 +22,6 @@ import styles from "@/components/display.module.css";
 import { getEvent } from "@/lib/api";
 import { openChannel, SLIDE_SPEEDS, type DisplayMessage, type DisplayState, type DisplayView } from "@/lib/displaySync";
 import { shareLinkFor } from "@/lib/shareLink";
-import { useDisplaySync } from "@/lib/useDisplaySync";
 import type { EventInfo } from "@/lib/types";
 
 /**
@@ -135,14 +134,6 @@ function Presenter() {
     latest.current = state;
     channel.current?.postMessage(state);
   }, [event?.name, view, playing, showQr, intervalMs, pos.key, current, list]);
-
-  // Sync display state to Supabase for real-time broadcast to participant galleries
-  useDisplaySync(eventId, {
-    currentPhotoId: current?.id ?? null,
-    view,
-    playing,
-    intervalMs
-  });
 
   // Keep the current thumbnail in view.
   useEffect(() => {
