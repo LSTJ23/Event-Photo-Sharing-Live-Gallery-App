@@ -136,21 +136,30 @@ export function createSupabaseAuthService(
       const event = await findEvent(eventId);
       
       // For both anonymous and authenticated participants, look up via participant_sessions
-      const { data, error } = await admin.from("participant_sessions")
-        .select("participant_id, participants!inner(name, email)")
+      const { data: session, error: sessionError } = await admin.from("participant_sessions")
+        .select("participant_id")
         .eq("event_id", event.id)
         .eq("auth_user_id", user.id)
         .order("last_joined_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       
-      if (error) throw error;
-      if (!data?.participants) throw new AuthError(403, "Join this event first.");
+      if (sessionError) throw sessionError;
+      if (!session?.participant_id) throw new AuthError(403, "Join this event first.");
       
-      const details = participantDetails(data.participants);
+      // Now fetch the participant details
+      const { data: participant, error: participantError } = await admin.from("participants")
+        .select("id, name, email")
+        .eq("id", session.participant_id)
+        .maybeSingle();
+      
+      if (participantError) throw participantError;
+      if (!participant) throw new AuthError(403, "Participant record not found.");
+      
       return { 
         id: user.id, 
-        ...details,
+        name: participant.name,
+        email: participant.email,
         role: "participant", 
         mustChangePassword: false 
       };
