@@ -40,12 +40,8 @@ export function useDisplaySync(eventId: string, state: DisplaySyncState): void {
         updated_at: new Date().toISOString(),
       };
 
-      supabase
-        .from("display_state")
-        .upsert([displayState])
-        .catch(() => {
-          // Silently fail - display state sync is not critical
-        });
+      // Fire and forget - sync is not critical
+      void supabase.from("display_state").upsert([displayState]);
     }, 500);
 
     return () => {
@@ -67,13 +63,15 @@ export function useDisplayListener(
     const supabase = getSupabase();
     let subscriptionCleanup: (() => void) | null = null;
 
-    // Initial fetch
-    supabase
-      .from("display_state")
-      .select("*")
-      .eq("event_id", eventId)
-      .single()
-      .then(({ data }) => {
+    // Initial fetch and subscribe
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from("display_state")
+          .select("*")
+          .eq("event_id", eventId)
+          .single();
+
         if (data) {
           const row = data as DisplayStateRow;
           onStateChange({
@@ -83,38 +81,37 @@ export function useDisplayListener(
             intervalMs: row.interval_ms,
           });
         }
-      })
-      .catch(() => {
+      } catch {
         // No display state yet
-      })
-      .then(() => {
-        // Subscribe to real-time updates
-        const subscription = supabase
-          .channel(`display_state:event_id=eq.${eventId}`)
-          .on(
-            "postgres_changes",
-            {
-              event: "*",
-              schema: "public",
-              table: "display_state",
-              filter: `event_id=eq.${eventId}`,
-            },
-            (payload) => {
-              const data = payload.new as DisplayStateRow | null;
-              if (data) {
-                onStateChange({
-                  currentPhotoId: data.current_photo_id,
-                  view: data.view,
-                  playing: data.playing,
-                  intervalMs: data.interval_ms,
-                });
-              }
-            }
-          )
-          .subscribe();
+      }
 
-        subscriptionCleanup = () => subscription.unsubscribe();
-      });
+      // Subscribe to real-time updates
+      const subscription = supabase
+        .channel(`display_state:event_id=eq.${eventId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "display_state",
+            filter: `event_id=eq.${eventId}`,
+          },
+          (payload) => {
+            const data = payload.new as DisplayStateRow | null;
+            if (data) {
+              onStateChange({
+                currentPhotoId: data.current_photo_id,
+                view: data.view,
+                playing: data.playing,
+                intervalMs: data.interval_ms,
+              });
+            }
+          }
+        )
+        .subscribe();
+
+      subscriptionCleanup = () => subscription.unsubscribe();
+    })();
 
     return () => {
       subscriptionCleanup?.();
