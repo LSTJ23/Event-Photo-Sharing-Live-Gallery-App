@@ -80,7 +80,7 @@ function eventId(value: unknown): string {
   return value;
 }
 
-function parseEventInput(body: Record<string, unknown> | undefined) {
+function parseEventInput(body: Record<string, unknown> | undefined, isCreating = true) {
   const name = text(body?.name, "event name");
   const location = text(body?.venue, "venue");
   const organizerId = text(body?.organizerId, "organizer");
@@ -95,7 +95,7 @@ function parseEventInput(body: Record<string, unknown> | undefined) {
   
   const now = Date.now();
   const startTime = Date.parse(startAt);
-  if (startTime < now) throw new EventError(400, "Event cannot start in the past.");
+  if (isCreating && startTime < now) throw new EventError(400, "Event cannot start in the past.");
   
   const status = now < startTime ? "upcoming" : now <= Date.parse(endAt) ? "ongoing" : "ended";
   
@@ -193,7 +193,7 @@ export function createEventHandlers(supabase: SupabaseClient, auth: AuthService)
 
     updateEvent: handler(auth, "admin", async (req, res) => {
       const id = eventId(req.params.id);
-      const input = parseEventInput(req.body);
+      const input = parseEventInput(req.body, false);
       await requireActiveOrganizer(input.organizerId);
       const { data, error } = await supabase.from("events").update(input.fields)
         .eq("id", id).select(eventColumns).maybeSingle();
