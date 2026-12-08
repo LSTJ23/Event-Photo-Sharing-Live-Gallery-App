@@ -38,7 +38,12 @@ describe("Supabase authentication service", () => {
       if (guestJoinFails) return Response.json({ code: "XX000", message: "Database unavailable" }, { status: 500 });
       return Response.json({ name: "Original Name", email: "person@example.com" });
     }
-    if (url.pathname.endsWith("/participant_sessions")) return Response.json(guestMembership);
+    if (url.pathname.endsWith("/participant_sessions")) {
+      // If participant_sessions is queried but participantRow is null, return null
+      // This simulates: authenticated user with no session for this event
+      if (participantRow === null) return Response.json(null);
+      return Response.json(guestMembership);
+    }
     if (url.pathname.endsWith("/staff_users")) {
       if (init?.method === "PATCH") return Response.json({ ...staffRow, must_change_password: false });
       return Response.json(staffRow);
