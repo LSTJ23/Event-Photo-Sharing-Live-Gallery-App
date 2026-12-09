@@ -28,8 +28,6 @@ API variables to use the Express API for event and photo operations.
 
 ## Team
 
-Replace the placeholders with the current project team.
-
 | Role | Description |
 | --- | --- |
 | Product owner | Project overseeing |
