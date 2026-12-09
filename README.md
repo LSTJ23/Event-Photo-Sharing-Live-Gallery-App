@@ -45,8 +45,8 @@ intended Supabase project and matching service URLs.
 
 | Environment | Frontend (Vercel) | Backend (Render) |
 | --- | --- | --- |
-| Staging | [Add staging frontend URL] | [Add staging API URL] |
-| Production | [Add production frontend URL] | [Add production API URL] |
+| Staging | https://event-photo-sharing-live-gallery-staging.vercel.app/ | https://event-photo-sharing-live-gallery-app-vpga.onrender.com |
+| Production | https://event-photo-sharing-live-gallery-ap.vercel.app/ | https://event-photo-sharing-live-gallery-app.onrender.com |
 
 The Render service definition is in `render.yaml`. Set the backend secrets and
 connection strings in the Render dashboard; do not commit them to this
